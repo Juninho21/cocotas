@@ -63,6 +63,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true, status: payment.status });
     } catch (error) {
         console.error('Erro no webhook:', error);
+        // Servidor sem credencial do Firebase Admin: falha de configuração, não do pagamento
+        if (error instanceof Error && error.message.includes('FIREBASE_SERVICE_ACCOUNT_B64')) {
+            return NextResponse.json({ ok: false, error: 'indisponível' }, { status: 503 });
+        }
         return NextResponse.json({ ok: false }, { status: 500 });
     }
 }

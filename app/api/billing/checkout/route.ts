@@ -105,6 +105,10 @@ export async function POST(request: Request) {
         });
     } catch (error) {
         console.error('Erro no checkout:', error);
+        // Servidor sem credencial do Firebase Admin: falha de configuração, não do cliente
+        if (error instanceof Error && error.message.includes('FIREBASE_SERVICE_ACCOUNT_B64')) {
+            return NextResponse.json({ error: 'Pagamento indisponível no momento.' }, { status: 503 });
+        }
         return NextResponse.json({ error: 'Erro ao criar a cobrança.' }, { status: 500 });
     }
 }
