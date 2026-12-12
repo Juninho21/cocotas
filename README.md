@@ -1,4 +1,4 @@
-# cocotas
+# cocotas vip
 
 App de relacionamento (estilo Tinder) feito com Next.js 16 + React 19.
 **Backend: Firebase** (Authentication + Cloud Firestore).

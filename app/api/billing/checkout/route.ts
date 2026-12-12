@@ -66,11 +66,11 @@ export async function POST(request: Request) {
             },
             body: JSON.stringify({
                 transaction_amount: Number((plan.priceCents / 100).toFixed(2)),
-                description: `cocotas - ${plan.name}`,
+                description: `cocotas vip - ${plan.name}`,
                 payment_method_id: 'pix',
                 external_reference: purchaseRef.id,
                 ...(notificationUrl ? { notification_url: notificationUrl } : {}),
-                payer: { email: email ?? `${uid}@cocotas.app` },
+                payer: { email: email ?? `${uid}@cocotasvip.com` },
             }),
         });
 

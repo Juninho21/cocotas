@@ -68,5 +68,5 @@ export async function POST(request: Request) {
 }
 
 export async function GET() {
-    return NextResponse.json({ ok: true, service: 'cocotas billing webhook' });
+    return NextResponse.json({ ok: true, service: 'cocotas vip billing webhook' });
 }

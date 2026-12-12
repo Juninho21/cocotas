@@ -21,7 +21,7 @@ export default function Header() {
                 <div className="logo-icon">
                     <Flame size={20} fill="currentColor" />
                 </div>
-                <span>cocotas</span>
+                <span>cocotas vip</span>
             </div>
 
             <button

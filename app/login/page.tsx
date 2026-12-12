@@ -97,7 +97,7 @@ export default function LoginPage() {
                             <div className="login-logo-container" style={{ margin: 0, width: '48px', height: '48px' }}>
                                 <Flame size={24} fill="#fff" className="text-white" />
                             </div>
-                            <h1 className="login-title" style={{ fontSize: '42px' }}>cocotas</h1>
+                            <h1 className="login-title" style={{ fontSize: '42px' }}>cocotas vip</h1>
                         </div>
                         <p className="login-subtitle">
                             {isLogin ? 'Bem-vindo de volta!' : 'Comece sua jornada hoje'}
@@ -461,7 +461,7 @@ export default function LoginPage() {
                     align-items: center;
                 }
 
-                .input-icon {
+                .input-wrapper :global(.input-icon) {
                     position: absolute;
                     left: 16px;
                     color: #555;

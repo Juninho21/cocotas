@@ -5,7 +5,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import AuthGate from "@/components/AuthGate";
 
 export const metadata: Metadata = {
-  title: "Cocotas - Deslize e Conecte",
+  title: "Cocotas VIP - Deslize e Conecte",
   description: "O melhor lugar para conhecer novas pessoas.",
 };
 

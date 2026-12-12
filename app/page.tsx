@@ -230,7 +230,7 @@ function HomeDeck() {
             <div className="empty-icon">
               <span className="animate-spin text-pink-500">⏳</span>
             </div>
-            <h3>Carregando Cocotas...</h3>
+            <h3>Carregando cocotas vip...</h3>
           </div>
         ) : (
           <AnimatePresence>
