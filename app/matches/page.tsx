@@ -6,12 +6,14 @@ import {
     getProfile,
     getProfilesByIds,
     listIncomingLikes,
+    listMatches,
     listSentLikes,
     listSwipedIds,
     profileImage,
     removeSwipe,
+    undoMatch,
 } from '@/lib/data';
-import { Crown, Lock, Star, MapPin, Search, Flame, Heart, X } from 'lucide-react';
+import { Crown, Lock, RotateCcw, Star, MapPin, Search, Flame, Heart, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
@@ -27,13 +29,21 @@ interface Profile {
     isNew?: boolean;
 }
 
+const ABAS = [
+    { id: 'matches' as const, label: 'Matches' },
+    { id: 'received' as const, label: 'Recebidas' },
+    { id: 'sent' as const, label: 'Enviadas' },
+    { id: 'featured' as const, label: 'Top Picks' },
+];
+
 export default function MatchesPage() {
     const { user } = useAuth();
     const router = useRouter();
     const [receivedLikes, setReceivedLikes] = useState<Profile[]>([]);
     const [sentLikes, setSentLikes] = useState<Profile[]>([]);
+    const [matches, setMatches] = useState<{ matchId: string; profileId: string; name: string; age: number; image: string }[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'received' | 'sent' | 'featured'>('received');
+    const [activeTab, setActiveTab] = useState<'matches' | 'received' | 'sent' | 'featured'>('matches');
     // Recurso pago: ver quem te curtiu (plano Top/Super Top ou compra avulsa)
     const [canSeeLikes, setCanSeeLikes] = useState(false);
 
@@ -95,7 +105,53 @@ export default function MatchesPage() {
                     { id: 's2', name: 'Lana', age: 25, image: 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400', info_type: 'distance' }
                 ]);
             }
+
+            // 3. Matches de verdade (dá para desfazer)
+            const meusMatches = await listMatches(user.uid);
+            const outrosIds = meusMatches
+                .map((m) => m.users.find((u) => u !== user.uid))
+                .filter((id): id is string => Boolean(id));
+
+            if (outrosIds.length > 0) {
+                const perfis = await getProfilesByIds(outrosIds);
+                const porId = new Map(perfis.map((p) => [p.id, p]));
+                setMatches(
+                    meusMatches
+                        .map((m) => {
+                            const outroId = m.users.find((u) => u !== user.uid);
+                            const perfil = outroId ? porId.get(outroId) : undefined;
+                            if (!outroId || !perfil) return null;
+                            return {
+                                matchId: m.id,
+                                profileId: outroId,
+                                name: (perfil.full_name || 'Usuário').split(' ')[0],
+                                age: perfil.age,
+                                image: profileImage(perfil, 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400'),
+                            };
+                        })
+                        .filter((m): m is { matchId: string; profileId: string; name: string; age: number; image: string } => m !== null)
+                );
+            } else {
+                setMatches([]);
+            }
         } catch (err) { console.error(err); } finally { setLoading(false); }
+    };
+
+    /** Desfaz o match: some a conversa e a pessoa volta a poder aparecer no deck. */
+    const handleUndoMatch = async (matchId: string, otherId: string, nome: string) => {
+        if (!user) return;
+        if (!window.confirm(`Desfazer o match com ${nome}? A conversa sai da lista e essa pessoa pode voltar ao seu deck.`)) {
+            return;
+        }
+
+        setMatches((prev) => prev.filter((m) => m.matchId !== matchId));
+        try {
+            await undoMatch(matchId, user.uid, otherId);
+        } catch (err) {
+            console.error('Erro ao desfazer o match:', err);
+            alert('Não foi possível desfazer o match.');
+            await fetchLikes();
+        }
     };
 
     const simulateIncomingLike = () => {
@@ -165,16 +221,26 @@ export default function MatchesPage() {
                 {/* Header Section */}
                 <div style={{ paddingTop: '32px', paddingLeft: '20px', paddingRight: '20px', position: 'sticky', top: 0, zIndex: 50, backgroundColor: '#fff' }}>
                     <h1 style={{ fontSize: '32px', fontWeight: '900', marginBottom: '20px', letterSpacing: '-0.05em', color: '#111' }}>
-                        {activeTab === 'received' ? `${receivedLikes.length} Curtidas` : activeTab === 'sent' ? 'Enviadas' : 'Destaques'}
+                        {activeTab === 'matches'
+                            ? `${matches.length} ${matches.length === 1 ? 'Match' : 'Matches'}`
+                            : activeTab === 'received'
+                                ? `${receivedLikes.length} Curtidas`
+                                : activeTab === 'sent' ? 'Enviadas' : 'Destaques'}
                     </h1>
 
                     <div style={{ display: 'flex', borderBottom: '1px solid #f2f2f7', position: 'relative', alignItems: 'center', marginBottom: '8px' }}>
-                        <button onClick={() => setActiveTab('received')} style={{ flex: 1, paddingBottom: '16px', fontSize: '14px', fontWeight: '700', border: 'none', background: 'none', cursor: 'pointer', color: activeTab === 'received' ? '#111' : '#8e8e93', transition: 'color 0.2s' }}>Recebidas</button>
-                        <button onClick={() => setActiveTab('sent')} style={{ flex: 1, paddingBottom: '16px', fontSize: '14px', fontWeight: '700', border: 'none', background: 'none', cursor: 'pointer', color: activeTab === 'sent' ? '#111' : '#8e8e93', transition: 'color 0.2s' }}>Enviadas</button>
-                        <button onClick={() => setActiveTab('featured')} style={{ flex: 1, paddingBottom: '16px', fontSize: '14px', fontWeight: '700', border: 'none', background: 'none', cursor: 'pointer', color: activeTab === 'featured' ? '#111' : '#8e8e93', transition: 'color 0.2s' }}>Top Picks</button>
+                        {ABAS.map((aba) => (
+                            <button
+                                key={aba.id}
+                                onClick={() => setActiveTab(aba.id)}
+                                style={{ flex: 1, paddingBottom: '16px', fontSize: '13px', fontWeight: '700', border: 'none', background: 'none', cursor: 'pointer', color: activeTab === aba.id ? '#111' : '#8e8e93', transition: 'color 0.2s' }}
+                            >
+                                {aba.label}
+                            </button>
+                        ))}
                         <motion.div
                             style={{ position: 'absolute', bottom: '-1px', height: '3px', backgroundColor: '#1786ff', borderRadius: '3px 3px 0 0' }}
-                            animate={{ left: activeTab === 'received' ? '0%' : activeTab === 'sent' ? '33.3%' : '66.6%', width: '33.3%' }}
+                            animate={{ left: `${ABAS.findIndex((a) => a.id === activeTab) * 25}%`, width: '25%' }}
                             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
                         />
                     </div>
@@ -187,6 +253,59 @@ export default function MatchesPage() {
                             <div className="animate-spin" style={{ color: '#1786ff' }}><Flame size={32} /></div>
                             <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#8e8e93', letterSpacing: '0.1em' }}>CARREGANDO PERFIS...</span>
                         </div>
+                    ) : activeTab === 'matches' ? (
+                        matches.length === 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '70px 24px', textAlign: 'center' }}>
+                                <Heart size={34} color="#c7c7cc" />
+                                <h3 style={{ fontSize: 16, fontWeight: 800, color: '#111', margin: 0 }}>Nenhum match ainda</h3>
+                                <p style={{ fontSize: 13, color: '#8e8e93', margin: 0, lineHeight: 1.5 }}>
+                                    Quando alguém curtir você de volta, o match aparece aqui — e dá para desfazer.
+                                </p>
+                                <button
+                                    onClick={() => router.push('/')}
+                                    style={{ marginTop: 6, padding: '11px 20px', borderRadius: 100, border: 'none', background: 'linear-gradient(45deg,#1786ff,#00c2ff)', color: '#fff', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}
+                                >
+                                    Ir para o deck
+                                </button>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {matches.map((m) => (
+                                    <div
+                                        key={m.matchId}
+                                        style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#f7f7fa', border: '1px solid #ececf1', borderRadius: 16, padding: 10 }}
+                                    >
+                                        <div style={{ width: 62, height: 62, borderRadius: 14, overflow: 'hidden', flexShrink: 0, background: '#e5e5ea' }}>
+                                            <img src={m.image} alt={m.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                        </div>
+
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ fontSize: 16, fontWeight: 800, color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {m.name}, {m.age}
+                                            </div>
+                                            <div style={{ fontSize: 12, color: '#8e8e93' }}>Vocês se curtiram</div>
+                                        </div>
+
+                                        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                                            <button
+                                                onClick={() => router.push(`/messages?userId=${m.profileId}&userName=${encodeURIComponent(m.name)}`)}
+                                                style={{ padding: '9px 12px', borderRadius: 100, border: 'none', background: 'linear-gradient(45deg,#1786ff,#00c2ff)', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                                            >
+                                                Mensagem
+                                            </button>
+                                            <button
+                                                onClick={() => handleUndoMatch(m.matchId, m.profileId, m.name)}
+                                                title="Desfazer match"
+                                                aria-label={`Desfazer match com ${m.name}`}
+                                                style={{ width: 36, height: 36, borderRadius: '50%', border: '1px solid #e5e5ea', background: '#fff', color: '#ff4458', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                                            >
+                                                <RotateCcw size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )
                     ) : (
                         <div style={{ position: 'relative' }}>
                             <div

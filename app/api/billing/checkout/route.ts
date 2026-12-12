@@ -20,7 +20,7 @@ export async function POST(request: Request) {
         const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
         if (!token) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
 
-        const { uid, email } = await adminAuth.verifyIdToken(token);
+        const { uid, email } = await adminAuth().verifyIdToken(token);
 
         const { sku } = (await request.json()) as { sku?: string };
         const plan = sku ? getPlan(sku) : undefined;
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
         const expiresAt = plan.hours ? now + plan.hours * 3600_000 : now + (plan.days ?? 30) * 86_400_000;
 
         // 1. Cria a compra pendente (o valor e o plano vêm do catálogo, não do cliente)
-        const purchaseRef = adminDb.collection('purchases').doc();
+        const purchaseRef = adminDb().collection('purchases').doc();
         await purchaseRef.set({
             uid,
             sku: plan.sku,

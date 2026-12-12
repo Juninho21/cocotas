@@ -267,6 +267,20 @@ export async function listMatches(uid: string): Promise<(MatchDoc & { id: string
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as MatchDoc) }));
 }
 
+/**
+ * Desfaz o match: apaga o documento do match e a minha curtida.
+ * Sem a minha curtida a pessoa volta a aparecer no deck; se as duas curtidas
+ * voltarem a existir, o match é criado de novo.
+ */
+export async function undoMatch(
+    match: string,
+    myUid: string,
+    otherUid: string
+): Promise<void> {
+    await removeSwipe(myUid, otherUid);
+    await deleteDoc(doc(db, MATCHES, match));
+}
+
 export async function touchMatch(match: string, message: string): Promise<void> {
     await updateDoc(doc(db, MATCHES, match), {
         last_message: message,

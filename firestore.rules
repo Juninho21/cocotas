@@ -105,7 +105,8 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid in resource.data.users
         && request.resource.data.users == resource.data.users;
-      allow delete: if false;
+      // Qualquer um dos dois pode desfazer o match (o app também apaga a curtida).
+      allow delete: if signedIn() && request.auth.uid in resource.data.users;
 
       // ── Mensagens do match ─────────────────────────────────────────────────
       match /messages/{messageId} {

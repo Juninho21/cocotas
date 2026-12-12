@@ -6,10 +6,20 @@ import { getFirestore } from 'firebase-admin/firestore';
  * Firebase Admin — só pode ser importado no servidor (rotas de API).
  * A credencial vem de FIREBASE_SERVICE_ACCOUNT_B64 (JSON da conta de serviço
  * em base64), nunca do cliente.
+ *
+ * A inicialização é preguiçosa de propósito: feita no import, o `next build`
+ * morre em "Collecting page data" sempre que a variável não existe no ambiente
+ * de build — foi assim que o deploy da Vercel quebrou.
  */
 
-function loadApp(): App {
-    if (getApps().length) return getApps()[0];
+let cachedApp: App | null = null;
+
+function adminApp(): App {
+    if (cachedApp) return cachedApp;
+    if (getApps().length) {
+        cachedApp = getApps()[0];
+        return cachedApp;
+    }
 
     const raw = process.env.FIREBASE_SERVICE_ACCOUNT_B64;
     if (!raw) {
@@ -19,11 +29,9 @@ function loadApp(): App {
     }
 
     const serviceAccount = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
-
-    return initializeApp({ credential: cert(serviceAccount) });
+    cachedApp = initializeApp({ credential: cert(serviceAccount) });
+    return cachedApp;
 }
 
-const app = loadApp();
-
-export const adminDb = getFirestore(app);
-export const adminAuth = getAuth(app);
+export const adminDb = () => getFirestore(adminApp());
+export const adminAuth = () => getAuth(adminApp());

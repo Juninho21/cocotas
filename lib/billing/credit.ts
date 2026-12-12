@@ -12,7 +12,7 @@ export async function creditPurchase(
     purchaseId: string,
     paymentId?: string
 ): Promise<{ credited: boolean; reason?: string }> {
-    const purchaseRef = adminDb.collection('purchases').doc(purchaseId);
+    const purchaseRef = adminDb().collection('purchases').doc(purchaseId);
     const snap = await purchaseRef.get();
 
     if (!snap.exists) return { credited: false, reason: 'purchase_not_found' };
@@ -39,7 +39,7 @@ export async function creditPurchase(
     });
 
     // Soma tudo que está ativo para este usuário (planos, pacotes e impulsos)
-    const ativas = await adminDb
+    const ativas = await adminDb()
         .collection('purchases')
         .where('uid', '==', purchase.uid)
         .where('status', '==', 'paid')
@@ -78,7 +78,7 @@ export async function creditPurchase(
         }
     });
 
-    await adminDb
+    await adminDb()
         .collection('profiles')
         .doc(purchase.uid)
         .set(
@@ -100,7 +100,7 @@ export async function creditPurchase(
 
 /** Marca a compra como estornada/cancelada (não mexe nos planos por simplicidade). */
 export async function markRefunded(purchaseId: string, paymentId?: string): Promise<void> {
-    await adminDb
+    await adminDb()
         .collection('purchases')
         .doc(purchaseId)
         .set(
