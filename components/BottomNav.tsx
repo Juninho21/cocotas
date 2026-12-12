@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Flame, Heart, MessageSquare, User } from 'lucide-react';
+import { Flame, Heart, MessageSquare, User, Crown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from './AuthProvider';
-import { supabase } from '@/lib/supabase';
+import { subscribeIncomingLikes } from '@/lib/data';
 
 export default function BottomNav() {
     const pathname = usePathname();
@@ -15,60 +15,24 @@ export default function BottomNav() {
     useEffect(() => {
         if (!user) return;
 
-        const fetchLikesCount = async () => {
-            try {
-                // Forçando a contagem real e ignorando cache se possível
-                const { count, error } = await supabase
-                    .from('user_swipes')
-                    .select('id', { count: 'exact', head: true })
-                    .eq('swiped_id', user.id)
-                    .eq('direction', 'right');
+        // Contador em tempo real das curtidas recebidas (Firestore onSnapshot)
+        const unsubscribe = subscribeIncomingLikes(
+            user.uid,
+            (likes) => setLikesCount(likes.length),
+            (error) => console.error('Erro no contador de curtidas:', error)
+        );
 
-                if (error) {
-                    console.error('Erro no contador:', error);
-                    return;
-                }
-
-                console.log('Likes encontrados para o usuário:', user.id, 'Total:', count);
-                setLikesCount(count || 0);
-            } catch (err) {
-                console.error('Erro no BottomNav:', err);
-            }
-        };
-
-        fetchLikesCount();
-
-        // Realtime para a tabela 'user_swipes'
-        const channel = supabase
-            .channel(`public:user_swipes:swiped_id=eq.${user.id}`)
-            .on(
-                'postgres_changes',
-                {
-                    event: 'INSERT',
-                    schema: 'public',
-                    table: 'user_swipes',
-                    filter: `swiped_id=eq.${user.id}`
-                },
-                (payload: any) => {
-                    console.log('RECEBIDO VIA REALTIME:', payload);
-                    if (payload.new.direction === 'right') {
-                        setLikesCount(prev => prev + 1);
-                    }
-                }
-            )
-            .subscribe((status) => {
-                console.log('Status da inscrição Realtime:', status);
-            });
-
-        return () => {
-            supabase.removeChannel(channel);
-        };
+        return unsubscribe;
     }, [user]);
+
+    // Sem usuário logado não há badge
+    const badgeCount = user ? likesCount : 0;
 
     const navItems = [
         { icon: Flame, label: 'Deslizar', href: '/', id: 'swipes' },
-        { icon: Heart, label: 'Curtidas', href: '/matches', id: 'matches', badge: likesCount },
+        { icon: Heart, label: 'Curtidas', href: '/matches', id: 'matches', badge: badgeCount },
         { icon: MessageSquare, label: 'Chat', href: '/messages', id: 'messages' },
+        { icon: Crown, label: 'Planos', href: '/planos', id: 'planos' },
         { icon: User, label: 'Perfil', href: '/profile', id: 'profile' },
     ];
 

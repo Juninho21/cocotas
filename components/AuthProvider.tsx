@@ -1,54 +1,42 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { type Session, type User } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
+import { signOut as firebaseSignOut } from '@/lib/auth';
 
 interface AuthContextType {
-    session: Session | null;
     user: User | null;
     loading: boolean;
     signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
-    session: null,
     user: null,
     loading: true,
     signOut: async () => { },
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const [session, setSession] = useState<Session | null>(null);
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Obter sessão inicial
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            setSession(session);
-            setUser(session?.user ?? null);
+        // A sessão do Firebase Auth é restaurada automaticamente (IndexedDB)
+        const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+            setUser(firebaseUser);
             setLoading(false);
         });
 
-        // Escutar mudanças de autenticação
-        const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            (_event, session) => {
-                setSession(session);
-                setUser(session?.user ?? null);
-                setLoading(false);
-            }
-        );
-
-        return () => subscription.unsubscribe();
+        return unsubscribe;
     }, []);
 
     const signOut = async () => {
-        await supabase.auth.signOut();
+        await firebaseSignOut();
     };
 
     return (
-        <AuthContext.Provider value={{ session, user, loading, signOut }}>
+        <AuthContext.Provider value={{ user, loading, signOut }}>
             {children}
         </AuthContext.Provider>
     );

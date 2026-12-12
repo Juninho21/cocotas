@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Flame, Mail, Lock, User, ArrowRight, Eye, EyeOff, MapPin, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { authErrorMessage, signIn as firebaseSignIn, signUp as firebaseSignUp } from '@/lib/auth';
 
 export default function LoginPage() {
     const [isLogin, setIsLogin] = useState(true);
@@ -39,22 +39,7 @@ export default function LoginPage() {
         try {
             if (isLogin) {
                 console.log('Tentando LOGIN com:', email);
-                const { error: signInError } = await supabase.auth.signInWithPassword({
-                    email,
-                    password,
-                });
-
-                if (signInError) {
-                    console.error('Erro detalhado do Supabase (Login):', signInError);
-                    if (signInError.message.includes('Invalid login credentials')) {
-                        setError('E-mail ou senha incorretos.');
-                    } else if (signInError.message.includes('Email not confirmed')) {
-                        setError('Verifique seu e-mail para confirmar a conta.');
-                    } else {
-                        setError(signInError.message);
-                    }
-                    return;
-                }
+                await firebaseSignIn(email, password);
 
                 console.log('Login bem-sucedido!');
                 router.push('/');
@@ -66,51 +51,26 @@ export default function LoginPage() {
                     return;
                 }
 
-                const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-                    email,
-                    password,
-                    options: {
-                        data: {
-                            full_name: formData.name,
-                            city: formData.city,
-                            age: parseInt(formData.age),
-                        },
-                    },
-                });
-
-                if (signUpError) {
-                    console.error('Erro detalhado do Supabase (Cadastro):', signUpError);
-                    setError(signUpError.message);
+                const age = parseInt(formData.age);
+                if (!Number.isFinite(age) || age < 18) {
+                    setError('Você precisa ter 18 anos ou mais para criar a conta.');
                     return;
                 }
 
-                if (signUpData.user) {
-                    console.log('Usuário criado no Auth, criando perfil...');
-                    const { error: profileError } = await supabase.from('profiles').upsert({
-                        id: signUpData.user.id,
-                        full_name: formData.name,
-                        city: formData.city,
-                        age: parseInt(formData.age) || 18,
-                        updated_at: new Date().toISOString(),
-                    });
+                // Cria a conta no Firebase Auth + o documento do perfil no Firestore
+                await firebaseSignUp(email, password, {
+                    name: formData.name,
+                    city: formData.city,
+                    age,
+                });
 
-                    if (profileError) console.error('Erro ao criar perfil:', profileError);
-                }
-
-                if (signUpData.session) {
-                    console.log('Cadastro e Login automáticos realizados!');
-                    router.push('/');
-                    router.refresh();
-                } else {
-                    console.log('Cadastro realizado, aguardando confirmação de e-mail.');
-                    setSuccessMsg('Conta criada! Verifique seu e-mail para confirmar.');
-                    setIsLogin(true);
-                    setFormData(prev => ({ ...prev, password: '' }));
-                }
+                console.log('Cadastro e Login automáticos realizados!');
+                router.push('/');
+                router.refresh();
             }
         } catch (err: any) {
-            console.error('ERRO CATASTRÓFICO:', err);
-            setError('Erro inesperado: ' + (err?.message || 'Verifique o console'));
+            console.error('ERRO no Firebase Auth:', err?.code || err);
+            setError(authErrorMessage(err));
         } finally {
             setIsLoading(false);
         }

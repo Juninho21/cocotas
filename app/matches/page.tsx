@@ -2,10 +2,18 @@
 
 import React, { useEffect, useState } from 'react';
 import BottomNav from '@/components/BottomNav';
-import { supabase } from '@/lib/supabase';
-import { Star, MapPin, Search, Flame, Heart, X } from 'lucide-react';
+import {
+    getProfile,
+    getProfilesByIds,
+    listIncomingLikes,
+    listSentLikes,
+    listSwipedIds,
+    removeSwipe,
+} from '@/lib/data';
+import { Crown, Lock, Star, MapPin, Search, Flame, Heart, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/components/AuthProvider';
+import { useRouter } from 'next/navigation';
 
 interface Profile {
     id: string;
@@ -16,38 +24,47 @@ interface Profile {
     online?: boolean;
     info_type?: 'distance' | 'search' | 'online';
     isNew?: boolean;
-    swipeId?: string;
 }
 
 export default function MatchesPage() {
     const { user } = useAuth();
+    const router = useRouter();
     const [receivedLikes, setReceivedLikes] = useState<Profile[]>([]);
     const [sentLikes, setSentLikes] = useState<Profile[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'received' | 'sent' | 'featured'>('received');
+    // Recurso pago: ver quem te curtiu (plano Top/Super Top ou compra avulsa)
+    const [canSeeLikes, setCanSeeLikes] = useState(false);
 
     const fetchLikes = async () => {
         if (!user) return;
         setLoading(true);
         try {
-            // 1. Buscar quem curtiu o usuário (Received)
-            const { data: incomingSwipes } = await supabase.from('user_swipes').select('id, swiper_id').eq('swiped_id', user.id).eq('direction', 'right');
-            const { data: mySwipes } = await supabase.from('user_swipes').select('swiped_id').eq('swiper_id', user.id);
-            const mySwipedIds = new Set(mySwipes?.map(s => s.swiped_id) || []);
-            const incomingLikeIds = incomingSwipes?.map(l => l.swiper_id).filter(id => !mySwipedIds.has(id)) || [];
+            // 0. Direitos do plano (ver quem me curtiu é pago e expira junto com o plano)
+            const meuPerfil = await getProfile(user.uid);
+            const planoValido = (meuPerfil?.plan_until ?? 0) > Date.now();
+            setCanSeeLikes(Boolean(meuPerfil?.features?.includes('see_likes')) && planoValido);
+
+            // 1. Quem curtiu o usuário (Received) — sem quem ele já deslizou
+            const [incoming, mySwipedIds] = await Promise.all([
+                listIncomingLikes(user.uid),
+                listSwipedIds(user.uid),
+            ]);
+
+            const mySwiped = new Set(mySwipedIds);
+            const incomingLikeIds = Array.from(new Set(incoming.map((l) => l.swiperId))).filter(
+                (id) => !mySwiped.has(id)
+            );
 
             if (incomingLikeIds.length > 0) {
-                const { data: profiles } = await supabase.from('profiles').select('*').in('id', incomingLikeIds);
-                if (profiles) {
-                    setReceivedLikes(profiles.map((p, idx) => ({
-                        id: p.id,
-                        swipeId: incomingSwipes?.find(s => s.swiper_id === p.id)?.id,
-                        name: (p.full_name || 'Usuário').split(' ')[0],
-                        age: p.age,
-                        image: p.images?.[0] || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400',
-                        info_type: idx % 3 === 0 ? 'online' : idx % 3 === 1 ? 'distance' : 'search'
-                    })));
-                }
+                const profiles = await getProfilesByIds(incomingLikeIds);
+                setReceivedLikes(profiles.map((p, idx) => ({
+                    id: p.id,
+                    name: (p.full_name || 'Usuário').split(' ')[0],
+                    age: p.age,
+                    image: p.images?.[0] || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400',
+                    info_type: idx % 3 === 0 ? 'online' : idx % 3 === 1 ? 'distance' : 'search'
+                })));
             } else {
                 // Fallback para mock se não houver curtidas reais
                 setReceivedLikes([
@@ -58,21 +75,19 @@ export default function MatchesPage() {
                 ]);
             }
 
-            // 2. Buscar quem o usuário curtiu (Sent)
-            const { data: sentSwipes } = await supabase.from('user_swipes').select('id, swiped_id').eq('swiper_id', user.id).eq('direction', 'right');
-            const sentLikeIds = sentSwipes?.map(s => s.swiped_id) || [];
+            // 2. Quem o usuário curtiu (Sent)
+            const sent = await listSentLikes(user.uid);
+            const sentLikeIds = Array.from(new Set(sent.map((s) => s.swipedId)));
+
             if (sentLikeIds.length > 0) {
-                const { data: profiles } = await supabase.from('profiles').select('*').in('id', sentLikeIds);
-                if (profiles) {
-                    setSentLikes(profiles.map((p, idx) => ({
-                        id: p.id,
-                        swipeId: sentSwipes?.find(s => s.swiped_id === p.id)?.id,
-                        name: (p.full_name || 'Usuário').split(' ')[0],
-                        age: p.age,
-                        image: p.images?.[0] || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400',
-                        info_type: idx % 2 === 0 ? 'online' : 'distance'
-                    })));
-                }
+                const profiles = await getProfilesByIds(sentLikeIds);
+                setSentLikes(profiles.map((p, idx) => ({
+                    id: p.id,
+                    name: (p.full_name || 'Usuário').split(' ')[0],
+                    age: p.age,
+                    image: p.images?.[0] || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400',
+                    info_type: idx % 2 === 0 ? 'online' : 'distance'
+                })));
             } else {
                 setSentLikes([
                     { id: 's1', name: 'Kétlin', age: 26, image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=1000', info_type: 'online' },
@@ -82,21 +97,13 @@ export default function MatchesPage() {
         } catch (err) { console.error(err); } finally { setLoading(false); }
     };
 
-    const simulateIncomingLike = async () => {
+    const simulateIncomingLike = () => {
         if (!user) {
             alert("Você precisa estar logado para simular!");
             return;
         }
 
-        // Usando um ID de bot existente para a simulação
-        const BOT_ID = '30363a2d-6afe-4bdd-ba8a-1ef1c3ff1842';
-
-        await supabase.from('user_swipes').insert({
-            swiper_id: BOT_ID,
-            swiped_id: user.id,
-            direction: 'right'
-        });
-
+        // Simulação só na interface — não grava curtidas falsas no Firestore
         const newLike: Profile = {
             id: 'sim-' + Date.now(),
             name: 'Luana (Simulada)',
@@ -114,20 +121,24 @@ export default function MatchesPage() {
         }, 4000);
     };
 
-    const handleDelete = async (profileId: string, swipeId?: string) => {
-        if (!swipeId) {
-            setReceivedLikes(prev => prev.filter(p => p.id !== profileId));
-            setSentLikes(prev => prev.filter(p => p.id !== profileId));
-            return;
-        }
+    const handleDelete = async (profileId: string, direction: 'received' | 'sent') => {
+        // Remove da tela imediatamente
+        setReceivedLikes(prev => prev.filter(p => p.id !== profileId));
+        setSentLikes(prev => prev.filter(p => p.id !== profileId));
+
+        if (!user) return;
+
         try {
-            const { error } = await supabase.from('user_swipes').delete().eq('id', swipeId);
-            if (error) throw error;
-            setReceivedLikes(prev => prev.filter(p => p.id !== profileId));
-            setSentLikes(prev => prev.filter(p => p.id !== profileId));
+            if (direction === 'sent') {
+                // Curtida que eu enviei
+                await removeSwipe(user.uid, profileId);
+            } else {
+                // Curtida que eu recebi (quem curtiu foi o outro)
+                await removeSwipe(profileId, user.uid);
+            }
         } catch (err) {
-            console.error('Erro ao deletar:', err);
-            alert('Não foi possível remover.');
+            // Perfis de demonstração não têm curtida no banco: nada a apagar
+            console.warn('Nada removido no Firestore:', err);
         }
     };
 
@@ -136,6 +147,7 @@ export default function MatchesPage() {
     }, [user]);
 
     const isDarkMode = false;
+    const locked = activeTab === 'received' && !canSeeLikes;
 
     return (
         <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', transition: 'background 0.3s ease', backgroundColor: '#fff', paddingTop: '64px' }}>
@@ -175,7 +187,17 @@ export default function MatchesPage() {
                             <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#8e8e93', letterSpacing: '0.1em' }}>CARREGANDO PERFIS...</span>
                         </div>
                     ) : (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
+                        <div style={{ position: 'relative' }}>
+                            <div
+                                style={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(2, 1fr)',
+                                    gap: '10px',
+                                    filter: locked ? 'blur(10px)' : 'none',
+                                    pointerEvents: locked ? 'none' : 'auto',
+                                    transition: 'filter 0.3s',
+                                }}
+                            >
                             <AnimatePresence>
                                 {(activeTab === 'received' ? receivedLikes : sentLikes).map((profile) => (
                                     <motion.div
@@ -243,7 +265,7 @@ export default function MatchesPage() {
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation();
-                                                handleDelete(profile.id, profile.swipeId);
+                                                handleDelete(profile.id, activeTab === 'sent' ? 'sent' : 'received');
                                             }}
                                             style={{
                                                 position: 'absolute',
@@ -268,6 +290,65 @@ export default function MatchesPage() {
                                     </motion.div>
                                 ))}
                             </AnimatePresence>
+                            </div>
+
+                            {locked && (
+                                <div
+                                    style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '10px',
+                                        padding: '0 22px',
+                                        textAlign: 'center',
+                                        background: 'linear-gradient(to bottom, rgba(255,255,255,0.35), rgba(255,255,255,0.9))',
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            width: '54px',
+                                            height: '54px',
+                                            borderRadius: '50%',
+                                            background: 'linear-gradient(45deg,#1786ff,#00c2ff)',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            boxShadow: '0 8px 24px rgba(23,134,255,0.35)',
+                                        }}
+                                    >
+                                        <Lock size={24} color="#fff" />
+                                    </div>
+                                    <h3 style={{ fontSize: '17px', fontWeight: 900, color: '#111', margin: '6px 0 0' }}>
+                                        Quem te curtiu está bloqueado
+                                    </h3>
+                                    <p style={{ fontSize: '13px', color: '#555', margin: 0, lineHeight: 1.5 }}>
+                                        No plano Top ou Super Top você vê a foto e o nome de todo mundo
+                                        que te curtiu. É o item mais vendido do app.
+                                    </p>
+                                    <button
+                                        onClick={() => router.push('/planos')}
+                                        style={{
+                                            marginTop: '8px',
+                                            padding: '12px 22px',
+                                            borderRadius: '100px',
+                                            border: 'none',
+                                            background: 'linear-gradient(45deg,#1786ff,#00c2ff)',
+                                            color: '#fff',
+                                            fontWeight: 900,
+                                            fontSize: '14px',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '8px',
+                                        }}
+                                    >
+                                        <Crown size={16} /> Liberar curtidas
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

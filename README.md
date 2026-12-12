@@ -1,36 +1,130 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# cocotas
 
-## Getting Started
+App de relacionamento (estilo Tinder) feito com Next.js 16 + React 19.
+**Backend: Firebase** (Authentication + Cloud Firestore).
 
-First, run the development server:
+## Rodando localmente
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abra http://localhost:3000 — sem sessão o app redireciona para `/login`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Antes de rodar, crie o `.env.local` (baseado em `.env.example`):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=
+```
 
-## Learn More
+Os valores estão no Console do Firebase → Configurações do projeto → Seus apps → Web
+(projeto `agenda-8409c`).
 
-To learn more about Next.js, take a look at the following resources:
+## Firebase
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Projeto: `agenda-8409c` (Firestore em `southamerica-east1`, plano Spark).
+- Login por **e-mail e senha** habilitado no Authentication.
+- Regras do Firestore versionadas em `firestore.rules`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Publicar as regras depois de alterá-las:
 
-## Deploy on Vercel
+```bash
+npx firebase-tools deploy --only firestore:rules --project agenda-8409c
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Coleções
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Coleção | Documento | Campos |
+|---|---|---|
+| `profiles` | `{uid}` (id = uid do Auth) | `full_name`, `age`, `city`, `bio`, `images[]`, `gender`, `orientation`, `preference`, `hide_age`, `hide_city`, `sign`, `education`, `family`, `communication`, `love_language`, `musical_style`, `pets`, `drink`, `smoke`, `exercise`, `social`, `interests`, `intention`, `distance`, `created_at`, `updated_at` |
+| `swipes` | `{swiperId}_{swipedId}` | `swiperId`, `swipedId`, `direction` (`right`/`left`), `created_at` |
+| `matches` | uids ordenados `{uidA}_{uidB}` | `users[]`, `created_at`, `last_message`, `last_message_at` |
+| `matches/{id}/messages` | auto | `senderId`, `content`, `created_at` (previsto para o chat) |
+
+Ids determinísticos evitam curtidas e matches duplicados.
+
+### Fotos
+
+O Storage do Firebase exige o plano Blaze, então as fotos são redimensionadas
+no navegador (`lib/image.ts`, ~80 KB cada) e gravadas como data URL dentro do
+documento do perfil — o limite é de 1 MiB por documento, por isso a compressão.
+
+## Código
+
+```
+lib/firebase.ts   inicialização do app (Auth + Firestore)
+lib/auth.ts       login, cadastro, logout e mensagens de erro em pt-BR
+lib/data.ts       consultas/gravações: perfis, swipes, matches
+lib/image.ts      compressão das fotos antes de salvar
+lib/types.ts      tipos dos documentos
+lib/firebase-admin.ts  Admin SDK (só servidor) — credita compras
+lib/billing/plans.ts   catálogo de planos/pontos e cálculo de destaque
+lib/billing/credit.ts  efeito do pagamento (idempotente)
+lib/billing/client.ts  checkout Pix no cliente
+app/api/billing/checkout  cria a cobrança Pix no Mercado Pago
+app/api/billing/webhook   confirma o pagamento e libera os pontos
+components/AuthProvider.tsx  sessão do Firebase Auth no cliente
+components/AuthGate.tsx      proteção de rotas (substitui o middleware)
+components/PixCheckout.tsx   modal com QR Code / copia e cola
+app/                         telas: deck, curtidas, chat (mock), perfil, planos, login
+```
+
+A proteção de rotas é feita no cliente porque a sessão do Firebase Auth fica no
+navegador; a autorização real dos dados está em `firestore.rules`.
+
+## Monetização
+
+O modelo é o do Fatal Model adaptado para app de relacionamento: **o usuário
+paga por visibilidade, não o visitante**. Quem aparece no deck é ordenado por
+pontos (`lib/billing/plans.ts` → `rankScore`), e os pontos vêm dos planos.
+
+| Produto | Pontos | Duração | Preço |
+|---|---|---|---|
+| Subir Agora 1h / 3h / 5h | 4.000 | 1, 3 ou 5 horas | R$ 4,90 / 11,90 / 17,90 |
+| Diamante | 500 | 30 dias | R$ 9,90 |
+| Top (inclui ver curtidas) | 1.000 | 30 dias | R$ 19,90 |
+| Super Top (inclui ver curtidas) | 2.000 | 30 dias | R$ 39,90 |
+| Pacotes de pontos 500 / 1.500 / 3.000 | +500 / +1.500 / +3.000 | 30 dias | R$ 4,90 / 12,90 / 22,90 |
+| Ver quem me curtiu | — | 30 dias | R$ 12,90 |
+
+Diferenças em relação ao Fatal Model: pontos de plano expiram juntos (a posição
+é recalculada sem cron), impulsionamento usa o maior pacote ativo em vez de
+somar, e "telefone na listagem" não existe — contato só depois do match.
+
+### Fluxo do pagamento
+
+1. `POST /api/billing/checkout` (com o ID token do usuário) cria a compra
+   `purchases/{id}` com o preço lido do catálogo e gera a cobrança Pix no
+   Mercado Pago (Payments API). O QR volta para o modal.
+2. O Mercado Pago chama `POST /api/billing/webhook`; o servidor **consulta o
+   pagamento na API do MP** (nunca confia no corpo) e, se estiver `approved`,
+   chama `creditPurchase`.
+3. `creditPurchase` marca a compra como paga e recalcula os direitos do perfil
+   com o Admin SDK: `plan_points`, `plan_until`, `boost_points`, `boost_until`,
+   `features`. É idempotente (mesma compra não credita duas vezes).
+4. As regras do Firestore deixam o cliente escrever o perfil **exceto** esses
+   campos — só o servidor mexe neles.
+
+### Colocar em produção
+
+- Ativar as credenciais de produção do app no painel do Mercado Pago
+  (app 3709620851626417) e trocar `MP_ACCESS_TOKEN`.
+- `APP_URL` precisa ser um domínio **https** público, senão o MP recusa o
+  `notification_url` e o Pix não é confirmado automaticamente.
+- As variáveis ficam só no servidor (`.env.local` / Vercel); nenhuma delas é
+  `NEXT_PUBLIC_`.
+
+## Scripts
+
+```bash
+npm run dev     # desenvolvimento
+npm run lint    # eslint
+npm run build   # build de produção
+```

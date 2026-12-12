@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ConditionalHeader from "@/components/ConditionalHeader";
 import { AuthProvider } from "@/components/AuthProvider";
+import AuthGate from "@/components/AuthGate";
 
 export const metadata: Metadata = {
   title: "Cocotas - Deslize e Conecte",
@@ -25,8 +26,10 @@ export default function RootLayout({
     <html lang="pt-BR">
       <body>
         <AuthProvider>
-          <ConditionalHeader />
-          {children}
+          <AuthGate>
+            <ConditionalHeader />
+            {children}
+          </AuthGate>
         </AuthProvider>
       </body>
     </html>

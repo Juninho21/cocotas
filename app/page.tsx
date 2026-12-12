@@ -9,7 +9,10 @@ import ActionButtonBar from '@/components/ActionButtonBar';
 import { Flame, MapPin, MessageSquare, X, Heart } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/components/AuthProvider';
-import { supabase } from '@/lib/supabase';
+import { getProfile, listProfiles, listSwipedIds, swipeAndMaybeMatch } from '@/lib/data';
+import { planBadge } from '@/lib/billing/plans';
+
+const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=1000&auto=format&fit=crop';
 
 // Componente de Animação de Match
 const MatchOverlay = ({ profile, userProfile, onClose }: { profile: any, userProfile: any, onClose: () => void }) => {
@@ -112,6 +115,7 @@ interface Profile {
   bio: string;
   distance: string;
   city?: string;
+  badge?: { label: string; color: string } | null;
 }
 
 function HomeDeck() {
@@ -128,42 +132,37 @@ function HomeDeck() {
     setLoading(true);
     try {
       // Busca dados do próprio usuário para o match overlay
-      const { data: myData } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+      const myData = await getProfile(user.uid);
       setUserData(myData);
-      let query = supabase
-        .from('profiles')
-        .select('*')
-        .neq('id', user.id); // Excluir o eu mesmo
-
-      if (cityFilter) {
-        query = query.eq('city', cityFilter);
-      }
 
       // Filtro de preferência
-      if (myData.preference === 'Homens') {
-        query = query.eq('gender', 'Homem');
-      } else if (myData.preference === 'Mulheres') {
-        query = query.eq('gender', 'Mulher');
-      }
+      const genderFilter =
+        myData?.preference === 'Homens' ? 'Homem' :
+          myData?.preference === 'Mulheres' ? 'Mulher' : null;
 
-      const { data, error } = await query;
+      // Esconde o próprio perfil e quem já foi deslizado
+      const alreadySwiped = await listSwipedIds(user.uid);
 
-      if (error) throw error;
+      const data = await listProfiles({
+        excludeId: user.uid,
+        city: cityFilter,
+        gender: genderFilter,
+        excludeIds: alreadySwiped,
+      });
 
-      if (data) {
-        const formattedProfiles = data.map((p: any) => ({
-          id: p.id,
-          name: p.full_name,
-          age: p.age,
-          image: p.images[0] || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=1000&auto=format&fit=crop',
-          bio: p.bio,
-          distance: p.distance.toString(),
-          city: p.city
-        }));
-        setProfiles(formattedProfiles);
-      }
+      setProfiles(data.map((p) => ({
+        id: p.id,
+        name: p.full_name,
+        age: p.age,
+        image: p.images?.[0] || FALLBACK_IMAGE,
+        bio: p.bio || '',
+        distance: String(p.distance ?? 10),
+        city: p.city,
+        badge: planBadge(p),
+      })));
     } catch (error) {
-      console.error('Error fetching profiles:', error);
+      console.error('Erro ao carregar perfis:', error);
+      setProfiles([]);
     } finally {
       setLoading(false);
     }
@@ -185,31 +184,17 @@ function HomeDeck() {
     setProfiles((prev) => prev.slice(1));
 
     try {
-      const { error } = await supabase
-        .from('user_swipes')
-        .insert({
-          swiper_id: user.id,
-          swiped_id: swipedProfile.id,
-          direction: direction
-        });
+      // Grava o swipe no Firestore e descobre se virou match
+      const matched = await swipeAndMaybeMatch(user.uid, swipedProfile.id, direction);
 
-      if (error) {
-        // Silently fail
-      } else if (direction === 'right') {
-        const { data: match } = await supabase
-          .from('matches')
-          .select('*')
-          .or(`user_1.eq.${user.id},user_2.eq.${user.id}`)
-          .filter('user_1', 'eq', swipedProfile.id < user.id ? swipedProfile.id : user.id)
-          .filter('user_2', 'eq', swipedProfile.id > user.id ? swipedProfile.id : user.id)
-          .single();
-
-        if (match) {
-          setMatchData(swipedProfile);
-        }
+      if (matched) {
+        setMatchData(swipedProfile);
       }
     } catch (err) {
-      console.error('Swipe logic failed:', err);
+      console.error('Erro ao registrar o swipe:', err);
+      // Devolve o card para a pilha se a gravação falhar
+      setProfiles(prev => [swipedProfile, ...prev]);
+      setHistory(prev => prev.filter(p => p.id !== swipedProfile.id));
     }
   };
 

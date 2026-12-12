@@ -1,0 +1,231 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { AnimatePresence } from 'framer-motion';
+import { ChevronLeft, Zap, Award, Layers, Unlock, Crown, Check } from 'lucide-react';
+import { useAuth } from '@/components/AuthProvider';
+import { getProfile } from '@/lib/data';
+import { activePlanPoints, formatBRL, PLANS, type Plan } from '@/lib/billing/plans';
+import PixCheckout from '@/components/PixCheckout';
+import BottomNav from '@/components/BottomNav';
+import type { ProfileWithId } from '@/lib/types';
+
+const grupos: { titulo: string; descricao: string; icone: React.ElementType; kinds: Plan['kind'][] }[] = [
+    {
+        titulo: 'Subir Agora',
+        descricao: 'Impulso por hora: vai para o topo do deck da sua cidade agora.',
+        icone: Zap,
+        kinds: ['boost'],
+    },
+    {
+        titulo: 'Planos de visibilidade',
+        descricao: 'Pontos por 30 dias. Quanto mais pontos, mais alto você aparece no deck.',
+        icone: Award,
+        kinds: ['plan'],
+    },
+    {
+        titulo: 'Pacotes de pontos',
+        descricao: 'Somam ao saldo de qualquer plano ativo.',
+        icone: Layers,
+        kinds: ['points'],
+    },
+    {
+        titulo: 'Desbloquear',
+        descricao: 'Recursos soltos, sem precisar de plano.',
+        icone: Unlock,
+        kinds: ['feature'],
+    },
+];
+
+export default function PlanosPage() {
+    const router = useRouter();
+    const { user } = useAuth();
+    const [perfil, setPerfil] = useState<ProfileWithId | null>(null);
+    const [skuAberto, setSkuAberto] = useState<Plan | null>(null);
+    const [sucesso, setSucesso] = useState('');
+
+    const carregar = useCallback(async () => {
+        if (!user) return;
+        setPerfil(await getProfile(user.uid));
+    }, [user]);
+
+    useEffect(() => {
+        carregar();
+    }, [carregar]);
+
+    const agora = Date.now();
+    const pontos = perfil ? activePlanPoints(perfil, agora) : 0;
+    const planoAtivo = (perfil?.plan_until ?? 0) > agora;
+    const boostAtivo = (perfil?.boost_until ?? 0) > agora;
+
+    return (
+        <main
+            style={{
+                backgroundColor: '#000',
+                minHeight: '100vh',
+                color: '#fff',
+                paddingBottom: '120px',
+                paddingTop: '72px',
+                display: 'block',
+                overflow: 'visible',
+            }}
+        >
+            <div style={{ maxWidth: '430px', margin: '0 auto', padding: '0 16px' }}>
+                {/* Header */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingTop: '24px' }}>
+                    <button
+                        onClick={() => router.push('/')}
+                        style={{ background: 'none', border: 'none', color: '#1786ff', cursor: 'pointer', padding: '4px' }}
+                    >
+                        <ChevronLeft size={26} />
+                    </button>
+                    <h1 style={{ fontSize: '24px', fontWeight: 900, margin: 0, letterSpacing: '-0.03em' }}>Planos</h1>
+                </div>
+                <p style={{ color: '#8e8e93', fontSize: '13px', margin: '6px 0 20px' }}>
+                    Seus pontos definem sua posição no deck da sua cidade. Quem tem mais pontos aparece primeiro.
+                </p>
+
+                {/* Status */}
+                <div
+                    style={{
+                        background: 'linear-gradient(135deg, rgba(23,134,255,0.16), rgba(0,194,255,0.06))',
+                        border: '1px solid rgba(23,134,255,0.3)',
+                        borderRadius: '18px',
+                        padding: '16px',
+                        marginBottom: '24px',
+                    }}
+                >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                        <Crown size={18} color="#d4af37" />
+                        <span style={{ fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                            Seu destaque
+                        </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '18px' }}>
+                        <div>
+                            <div style={{ fontSize: '26px', fontWeight: 900, lineHeight: 1 }}>{pontos}</div>
+                            <div style={{ fontSize: '11px', color: '#8e8e93', marginTop: '4px' }}>pontos ativos</div>
+                        </div>
+                        <div style={{ borderLeft: '1px solid rgba(255,255,255,0.12)', paddingLeft: '18px' }}>
+                            <div style={{ fontSize: '13px', fontWeight: 700 }}>
+                                {boostAtivo ? 'Impulsionado agora' : planoAtivo ? 'Plano ativo' : 'Sem plano ativo'}
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#8e8e93', marginTop: '4px' }}>
+                                {boostAtivo
+                                    ? `até ${new Date(perfil!.boost_until!).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                                    : planoAtivo
+                                        ? `até ${new Date(perfil!.plan_until!).toLocaleDateString('pt-BR')}`
+                                        : 'compre pontos para aparecer mais'}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {sucesso && (
+                    <div
+                        style={{
+                            background: 'rgba(33,208,124,0.12)',
+                            border: '1px solid rgba(33,208,124,0.3)',
+                            color: '#21d07c',
+                            padding: '12px 14px',
+                            borderRadius: '14px',
+                            fontSize: '13px',
+                            fontWeight: 700,
+                            marginBottom: '18px',
+                        }}
+                    >
+                        {sucesso}
+                    </div>
+                )}
+
+                {grupos.map((grupo) => {
+                    const itens = PLANS.filter((p) => grupo.kinds.includes(p.kind));
+                    if (!itens.length) return null;
+                    const Icone = grupo.icone;
+                    return (
+                        <section key={grupo.titulo} style={{ marginBottom: '28px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                                <Icone size={16} color="#1786ff" />
+                                <h2 style={{ fontSize: '16px', fontWeight: 800, margin: 0 }}>{grupo.titulo}</h2>
+                            </div>
+                            <p style={{ color: '#666', fontSize: '12px', margin: '0 0 12px' }}>{grupo.descricao}</p>
+
+                            <div style={{ display: 'grid', gap: '10px' }}>
+                                {itens.map((plan) => (
+                                    <button
+                                        key={plan.sku}
+                                        onClick={() => setSkuAberto(plan)}
+                                        style={{
+                                            textAlign: 'left',
+                                            background: plan.highlight ? 'rgba(212,175,55,0.08)' : '#121214',
+                                            border: plan.highlight ? '1px solid rgba(212,175,55,0.45)' : '1px solid rgba(255,255,255,0.08)',
+                                            borderRadius: '16px',
+                                            padding: '14px 16px',
+                                            color: '#fff',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: '12px',
+                                        }}
+                                    >
+                                        <div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                <span style={{ fontSize: '15px', fontWeight: 800 }}>{plan.name}</span>
+                                                {plan.badge && (
+                                                    <span
+                                                        style={{
+                                                            fontSize: '9px',
+                                                            fontWeight: 900,
+                                                            textTransform: 'uppercase',
+                                                            letterSpacing: '0.06em',
+                                                            background: plan.highlight ? '#d4af37' : 'rgba(23,134,255,0.2)',
+                                                            color: plan.highlight ? '#000' : '#6fb4ff',
+                                                            padding: '2px 6px',
+                                                            borderRadius: '6px',
+                                                        }}
+                                                    >
+                                                        {plan.badge}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {plan.bullets.slice(0, 2).map((b) => (
+                                                <div key={b} style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '5px' }}>
+                                                    <Check size={11} color="#21d07c" />
+                                                    <span style={{ fontSize: '11.5px', color: '#9a9a9f' }}>{b}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                            <div style={{ fontSize: '16px', fontWeight: 900 }}>{formatBRL(plan.priceCents)}</div>
+                                            <div style={{ fontSize: '10px', color: '#666' }}>Pix</div>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    );
+                })}
+
+            </div>
+
+            <BottomNav />
+
+            <AnimatePresence>
+                {skuAberto && (
+                    <PixCheckout
+                        plan={skuAberto}
+                        onClose={() => setSkuAberto(null)}
+                        onPaid={async () => {
+                            await carregar();
+                            setSucesso(`${skuAberto.name} ativado! Bom proveito.`);
+                            setSkuAberto(null);
+                            setTimeout(() => setSucesso(''), 6000);
+                        }}
+                    />
+                )}
+            </AnimatePresence>
+        </main>
+    );
+}

@@ -9,7 +9,9 @@ import {
     CheckCircle, Loader, User
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
-import { supabase } from '@/lib/supabase';
+import { getProfile, saveProfile } from '@/lib/data';
+import { assertPhotosFit, compressImage } from '@/lib/image';
+import type { ProfileDoc } from '@/lib/types';
 
 // ─── Sub-componentes fora do escopo principal (evita perda de foco) ──────────
 
@@ -109,19 +111,13 @@ export default function ProfilePage() {
 
     const { user } = useAuth();
 
-    // ── Carregar dados do Supabase ao montar ──────────────────────────────────
+    // ── Carregar dados do Firestore ao montar ─────────────────────────────────
     useEffect(() => {
         const loadProfile = async () => {
             if (!user) return;
             setIsLoading(true);
             try {
-                const { data, error } = await supabase
-                    .from('profiles')
-                    .select('*')
-                    .eq('id', user.id)
-                    .single();
-
-                if (error) throw error;
+                const data = await getProfile(user.uid);
 
                 if (data) {
                     setProfileData({
@@ -165,45 +161,47 @@ export default function ProfilePage() {
         loadProfile();
     }, [user]);
 
-    // ── Salvar dados no Supabase ──────────────────────────────────────────────
+    // ── Salvar dados no Firestore ─────────────────────────────────────────────
     const handleSave = async () => {
         if (!user) return;
         setIsSaving(true);
         setSaveSuccess(false);
         try {
             const validPhotos = photos.filter(Boolean) as string[];
+            assertPhotosFit(validPhotos);
 
-            const { error } = await supabase
-                .from('profiles')
-                .upsert({
-                    id: user.id,
-                    full_name: profileData.name,
-                    age: profileData.age,
-                    city: profileData.city,
-                    bio: profileData.bio,
-                    interests: profileData.interests,
-                    intention: profileData.intention,
-                    musical_style: profileData.musicalStyle,
-                    gender: profileData.gender,
-                    orientation: profileData.orientation,
-                    hide_age: profileData.hideAge,
-                    hide_city: profileData.hideCity,
-                    sign: profileData.sign,
-                    education: profileData.education,
-                    family: profileData.family,
-                    communication: profileData.communication,
-                    love_language: profileData.loveLanguage,
-                    pets: profileData.pets,
-                    drink: profileData.drink,
-                    smoke: profileData.smoke,
-                    exercise: profileData.exercise,
-                    social: profileData.social,
-                    preference: profileData.preference,
-                    images: validPhotos,
-                    updated_at: new Date().toISOString(),
-                });
+            const age = Number(profileData.age);
+            if (!Number.isFinite(age) || age < 18) {
+                throw new Error('A idade precisa ser 18 ou mais.');
+            }
 
-            if (error) throw error;
+            const payload: Partial<ProfileDoc> = {
+                full_name: profileData.name || 'Sem nome',
+                age,
+                city: profileData.city,
+                bio: profileData.bio,
+                interests: profileData.interests,
+                intention: profileData.intention,
+                musical_style: profileData.musicalStyle,
+                gender: profileData.gender,
+                orientation: profileData.orientation,
+                hide_age: profileData.hideAge,
+                hide_city: profileData.hideCity,
+                sign: profileData.sign,
+                education: profileData.education,
+                family: profileData.family,
+                communication: profileData.communication,
+                love_language: profileData.loveLanguage,
+                pets: profileData.pets,
+                drink: profileData.drink,
+                smoke: profileData.smoke,
+                exercise: profileData.exercise,
+                social: profileData.social,
+                preference: profileData.preference as ProfileDoc['preference'],
+                images: validPhotos,
+            };
+
+            await saveProfile(user.uid, payload);
 
             setSaveSuccess(true);
             setTimeout(() => {
@@ -226,26 +224,28 @@ export default function ProfilePage() {
         fileInputRef.current?.click();
     };
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                const newPhoto = event.target?.result as string;
-                setPhotos(prev => {
-                    const nextEmpty = prev.indexOf(null);
-                    if (nextEmpty !== -1) {
-                        const updated = [...prev];
-                        updated[nextEmpty] = newPhoto;
-                        return updated;
-                    }
-                    return prev;
-                });
-            };
-            reader.readAsDataURL(file);
-        }
         // Limpar para permitir re-upload do mesmo arquivo
         e.target.value = '';
+        if (!file) return;
+
+        try {
+            // Redimensiona e comprime para caber no documento do Firestore
+            const compressed = await compressImage(file);
+            setPhotos(prev => {
+                const nextEmpty = prev.indexOf(null);
+                if (nextEmpty !== -1) {
+                    const updated = [...prev];
+                    updated[nextEmpty] = compressed;
+                    return updated;
+                }
+                return prev;
+            });
+        } catch (err: any) {
+            console.error('Erro ao processar a imagem:', err);
+            alert(err?.message || 'Não foi possível usar essa foto.');
+        }
     };
 
     const removePhoto = (index: number) => {

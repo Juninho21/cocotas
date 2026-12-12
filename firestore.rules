@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Outro participante do par (uidA, uidB)
+    function otherUser(users) {
+      return users[0] == request.auth.uid ? users[1] : users[0];
+    }
+
+    // Existe um like (swipe right) de 'a' para 'b'?
+    function likedBy(a, b) {
+      return exists(/databases/$(database)/documents/swipes/$(a + '_' + b))
+        && get(/databases/$(database)/documents/swipes/$(a + '_' + b)).data.direction == 'right';
+    }
+
+    function isMatchMember(matchId) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.users;
+    }
+
+    // ── Perfis ───────────────────────────────────────────────────────────────
+    // Leitura liberada para usuários autenticados (o deck precisa listar todos).
+    // Escrita apenas pelo dono do perfil — EXCETO os campos de plano/pontos,
+    // que só o servidor (Admin SDK, via webhook do pagamento) pode gravar.
+    function protectedFieldsOk() {
+      return request.resource.data.get('plan_points', 0) == resource.data.get('plan_points', 0)
+        && request.resource.data.get('plan_until', 0) == resource.data.get('plan_until', 0)
+        && request.resource.data.get('boost_points', 0) == resource.data.get('boost_points', 0)
+        && request.resource.data.get('boost_until', 0) == resource.data.get('boost_until', 0)
+        && request.resource.data.get('features', []) == resource.data.get('features', [])
+        && request.resource.data.get('perks_updated_at', 0) == resource.data.get('perks_updated_at', 0);
+    }
+
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow create: if isSelf(uid)
+        && request.resource.data.full_name is string
+        && request.resource.data.age is int
+        && request.resource.data.age >= 18
+        && !request.resource.data.keys().hasAny([
+          'plan_points', 'plan_until', 'boost_points', 'boost_until',
+          'features', 'perks_updated_at', 'perks_updated_server'
+        ]);
+      allow update: if isSelf(uid)
+        && request.resource.data.full_name is string
+        && request.resource.data.age is int
+        && request.resource.data.age >= 18
+        && protectedFieldsOk();
+      allow delete: if isSelf(uid);
+    }
+
+    // ── Compras (planos, pontos, impulsos) ───────────────────────────────────
+    // Gravadas apenas pelo servidor; o usuário só lê as próprias compras.
+    match /purchases/{purchaseId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // ── Swipes / curtidas ────────────────────────────────────────────────────
+    // Id do documento: "{swiperId}_{swipedId}" (par único, evita duplicatas).
+    match /swipes/{swipeId} {
+      allow read: if signedIn() && (
+        resource.data.swiperId == request.auth.uid ||
+        resource.data.swipedId == request.auth.uid
+      );
+      allow create: if signedIn()
+        && request.resource.data.swiperId == request.auth.uid
+        && request.resource.data.swipedId != request.auth.uid
+        && request.resource.data.direction in ['right', 'left']
+        && swipeId == request.resource.data.swiperId + '_' + request.resource.data.swipedId;
+      allow delete: if signedIn() && (
+        resource.data.swiperId == request.auth.uid ||
+        resource.data.swipedId == request.auth.uid
+      );
+      allow update: if false;
+    }
+
+    // ── Matches ──────────────────────────────────────────────────────────────
+    // Id do documento: uids ordenados "menor_maior", campo users: [uidA, uidB].
+    // Só pode ser criado quando os dois swipes 'right' existem de fato.
+    match /matches/{matchId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.users;
+      allow create: if signedIn()
+        && request.resource.data.users is list
+        && request.resource.data.users.size() == 2
+        && request.auth.uid in request.resource.data.users
+        && likedBy(request.auth.uid, otherUser(request.resource.data.users))
+        && likedBy(otherUser(request.resource.data.users), request.auth.uid);
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.users
+        && request.resource.data.users == resource.data.users;
+      allow delete: if false;
+
+      // ── Mensagens do match ─────────────────────────────────────────────────
+      match /messages/{messageId} {
+        allow read: if isMatchMember(matchId);
+        allow create: if isMatchMember(matchId)
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.content is string
+          && request.resource.data.content.size() > 0
+          && request.resource.data.content.size() <= 2000;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

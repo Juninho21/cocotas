@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion, PanInfo, useMotionValue, useTransform } from 'framer-motion';
-import { MapPin } from 'lucide-react';
+import { MapPin, Crown } from 'lucide-react';
 
 interface Profile {
     id: string;
@@ -12,6 +12,7 @@ interface Profile {
     bio: string;
     distance: string;
     city?: string;
+    badge?: { label: string; color: string } | null;
 }
 
 interface MatchCardProps {
@@ -58,6 +59,28 @@ export default function MatchCard({ profile, onSwipe, isTopCard }: MatchCardProp
                 <div className="card-overlay" />
 
                 <div className="card-info">
+                    {profile.badge && (
+                        <div
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                background: profile.badge.color,
+                                color: profile.badge.color === '#d4af37' || profile.badge.color === '#ff5c00' ? '#000' : '#fff',
+                                fontSize: '10px',
+                                fontWeight: 900,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.06em',
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                marginBottom: '8px',
+                                boxShadow: `0 0 16px ${profile.badge.color}66`,
+                            }}
+                        >
+                            <Crown size={10} strokeWidth={3} />
+                            {profile.badge.label}
+                        </div>
+                    )}
                     <div className="status-badge">Online recentemente</div>
                     <h2>{profile.name} <span className="age">{profile.age}</span></h2>
                     <div className="distance">
