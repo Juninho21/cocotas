@@ -55,6 +55,13 @@ service cloud.firestore {
         && request.resource.data.age >= 18
         && protectedFieldsOk();
       allow delete: if isSelf(uid);
+
+      // Fotos grandes da galeria: leitura liberada para usuários autenticados
+      // (o perfil de outro usuário é aberto a partir do card), escrita só do dono.
+      match /photos/{photoId} {
+        allow read: if signedIn();
+        allow write: if isSelf(uid);
+      }
     }
 
     // ── Compras (planos, pontos, impulsos) ───────────────────────────────────

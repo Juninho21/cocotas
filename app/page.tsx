@@ -9,7 +9,7 @@ import ActionButtonBar from '@/components/ActionButtonBar';
 import { Flame, MapPin, MessageSquare, X, Heart } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/components/AuthProvider';
-import { getProfile, listProfiles, listSwipedIds, swipeAndMaybeMatch } from '@/lib/data';
+import { getProfile, listProfiles, listSwipedIds, profileImage, swipeAndMaybeMatch } from '@/lib/data';
 import { planBadge } from '@/lib/billing/plans';
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=1000&auto=format&fit=crop';
@@ -154,7 +154,7 @@ function HomeDeck() {
         id: p.id,
         name: p.full_name,
         age: p.age,
-        image: p.images?.[0] || FALLBACK_IMAGE,
+        image: profileImage(p, FALLBACK_IMAGE),
         bio: p.bio || '',
         distance: String(p.distance ?? 10),
         city: p.city,

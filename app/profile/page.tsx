@@ -9,8 +9,8 @@ import {
     CheckCircle, Loader, User
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
-import { getProfile, saveProfile } from '@/lib/data';
-import { assertPhotosFit, compressImage } from '@/lib/image';
+import { getProfile, getProfilePhotos, saveProfile, saveProfilePhotos } from '@/lib/data';
+import { assertPhotosFit, compressImage, makeThumb } from '@/lib/image';
 import type { ProfileDoc } from '@/lib/types';
 
 // ─── Sub-componentes fora do escopo principal (evita perda de foco) ──────────
@@ -117,7 +117,10 @@ export default function ProfilePage() {
             if (!user) return;
             setIsLoading(true);
             try {
-                const data = await getProfile(user.uid);
+                const [data, fotos] = await Promise.all([
+                    getProfile(user.uid),
+                    getProfilePhotos(user.uid),
+                ]);
 
                 if (data) {
                     setProfileData({
@@ -145,8 +148,10 @@ export default function ProfilePage() {
                         preference: data.preference || 'Todos',
                     });
 
-                    if (data.images && data.images.length > 0) {
-                        const photoSlots: (string | null)[] = [...data.images];
+                    // Galeria: subcoleção primeiro; perfis antigos ainda têm as fotos em `images`
+                    const galeria = fotos.length > 0 ? fotos : data.images ?? [];
+                    if (galeria.length > 0) {
+                        const photoSlots: (string | null)[] = [...galeria];
                         while (photoSlots.length < 6) photoSlots.push(null);
                         setPhotos(photoSlots.slice(0, 6));
                     }
@@ -198,9 +203,12 @@ export default function ProfilePage() {
                 exercise: profileData.exercise,
                 social: profileData.social,
                 preference: profileData.preference as ProfileDoc['preference'],
-                images: validPhotos,
+                // A foto grande vai para profiles/{uid}/photos; no documento fica só a miniatura
+                thumb: validPhotos[0] ? await makeThumb(validPhotos[0]) : '',
+                photo_count: validPhotos.length,
             };
 
+            await saveProfilePhotos(user.uid, validPhotos);
             await saveProfile(user.uid, payload);
 
             setSaveSuccess(true);

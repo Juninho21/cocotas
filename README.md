@@ -43,7 +43,9 @@ npx firebase-tools deploy --only firestore:rules --project agenda-8409c
 
 | Coleção | Documento | Campos |
 |---|---|---|
-| `profiles` | `{uid}` (id = uid do Auth) | `full_name`, `age`, `city`, `bio`, `images[]`, `gender`, `orientation`, `preference`, `hide_age`, `hide_city`, `sign`, `education`, `family`, `communication`, `love_language`, `musical_style`, `pets`, `drink`, `smoke`, `exercise`, `social`, `interests`, `intention`, `distance`, `created_at`, `updated_at` |
+| `profiles` | `{uid}` (id = uid do Auth) | `full_name`, `age`, `city`, `bio`, `thumb`, `photo_count`, `gender`, `orientation`, `preference`, `hide_age`, `hide_city`, `sign`, `education`, `family`, `communication`, `love_language`, `musical_style`, `pets`, `drink`, `smoke`, `exercise`, `social`, `interests`, `intention`, `distance`, `created_at`, `updated_at` |
+| `profiles/{uid}/photos` | `0`..`5` | `order`, `data` (foto grande ~90 KB), `updated_at` |
+| `purchases` | auto | `uid`, `sku`, `amount_cents`, `points`, `features`, `status`, `expires_at`, `mp_payment_id` |
 | `swipes` | `{swiperId}_{swipedId}` | `swiperId`, `swipedId`, `direction` (`right`/`left`), `created_at` |
 | `matches` | uids ordenados `{uidA}_{uidB}` | `users[]`, `created_at`, `last_message`, `last_message_at` |
 | `matches/{id}/messages` | auto | `senderId`, `content`, `created_at` (previsto para o chat) |
@@ -52,9 +54,19 @@ Ids determinísticos evitam curtidas e matches duplicados.
 
 ### Fotos
 
-O Storage do Firebase exige o plano Blaze, então as fotos são redimensionadas
-no navegador (`lib/image.ts`, ~80 KB cada) e gravadas como data URL dentro do
-documento do perfil — o limite é de 1 MiB por documento, por isso a compressão.
+O Storage do Firebase exige o plano Blaze, então as fotos ficam no próprio
+Firestore, em dois níveis:
+
+- `profiles/{uid}/photos/{0..5}` — a foto grande (640 px, ~88 KB de base64).
+- `profiles/{uid}.thumb` — uma miniatura (480 px, ~20–45 KB) que é **a única
+  imagem baixada pelo deck, pelas curtidas e pelo match**.
+
+Isso importa porque cada card lido custava o documento inteiro: com 6 fotos
+dentro do perfil, um deck de 50 cards baixava ~26 MB. Com a miniatura, o mesmo
+deck custa ~1,5 MB — a cota gratuita de 10 GiB/mês cobre centenas de milhares
+de cards em vez de 19 mil. A foto grande só é baixada na edição do próprio
+perfil. Perfis antigos com o campo `images` ainda são lidos por compatibilidade
+(`profileImage` em `lib/data.ts`).
 
 ## Código
 

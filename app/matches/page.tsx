@@ -8,6 +8,7 @@ import {
     listIncomingLikes,
     listSentLikes,
     listSwipedIds,
+    profileImage,
     removeSwipe,
 } from '@/lib/data';
 import { Crown, Lock, Star, MapPin, Search, Flame, Heart, X } from 'lucide-react';
@@ -62,7 +63,7 @@ export default function MatchesPage() {
                     id: p.id,
                     name: (p.full_name || 'Usuário').split(' ')[0],
                     age: p.age,
-                    image: p.images?.[0] || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400',
+                    image: profileImage(p, 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400'),
                     info_type: idx % 3 === 0 ? 'online' : idx % 3 === 1 ? 'distance' : 'search'
                 })));
             } else {
@@ -85,7 +86,7 @@ export default function MatchesPage() {
                     id: p.id,
                     name: (p.full_name || 'Usuário').split(' ')[0],
                     age: p.age,
-                    image: p.images?.[0] || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400',
+                    image: profileImage(p, 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?q=80&w=400'),
                     info_type: idx % 2 === 0 ? 'online' : 'distance'
                 })));
             } else {

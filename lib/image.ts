@@ -1,13 +1,25 @@
 /**
- * Fotos de perfil ficam dentro do documento do perfil no Firestore
- * (data URL em base64), porque o Storage do Firebase exige plano Blaze.
- * Um documento do Firestore tem limite de 1 MiB, então as imagens são
- * redimensionadas/comprimidas antes de salvar.
+ * Fotos de perfil no Firestore (o Storage do Firebase exige plano Blaze).
+ *
+ * Para não pagar a saída de dados seis vezes por card, as fotos ficam em
+ * `profiles/{uid}/photos/{0..5}` e o documento do perfil guarda só uma
+ * miniatura (~40 KB) usada no deck, nas curtidas e no match. O deck lê a
+ * miniatura; as fotos grandes só são baixadas na edição do próprio perfil.
  */
 
-const MAX_DATA_URL_SIZE = 90_000; // ~90 KB de base64 por foto
+/** Foto grande (galeria do perfil): até ~88 KB de base64. */
+export const FULL_PHOTO = { maxSide: 640, quality: 0.62, maxSize: 90_000 };
+/** Miniatura que vive no documento do perfil: até ~45 KB de base64. */
+export const THUMB_PHOTO = { maxSide: 480, quality: 0.6, maxSize: 45_000 };
+
 const MAX_PHOTOS = 6;
-const TOTAL_BUDGET = 700_000; // soma máxima das fotos (base64)
+const TOTAL_BUDGET = 700_000; // soma máxima das fotos grandes (base64)
+
+export interface CompressOptions {
+    maxSide: number;
+    quality: number;
+    maxSize: number;
+}
 
 function loadImage(src: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
@@ -34,36 +46,42 @@ function drawToDataUrl(img: HTMLImageElement, maxSide: number, quality: number):
     return canvas.toDataURL('image/jpeg', quality);
 }
 
-/**
- * Converte o arquivo escolhido em um data URL pequeno o suficiente para
- * caber no documento do Firestore.
- */
+/** Redimensiona e baixa a qualidade até caber no limite pedido. */
+function compressToDataUrl(img: HTMLImageElement, options: CompressOptions): string {
+    let { maxSide, quality } = options;
+    let dataUrl = drawToDataUrl(img, maxSide, quality);
+
+    for (let attempt = 0; attempt < 5 && dataUrl.length > options.maxSize; attempt++) {
+        maxSide = Math.round(maxSide * 0.85);
+        quality = Math.max(0.35, quality * 0.8);
+        dataUrl = drawToDataUrl(img, maxSide, quality);
+    }
+
+    if (dataUrl.length > options.maxSize) {
+        throw new Error('A imagem é grande demais. Escolha uma foto menor.');
+    }
+
+    return dataUrl;
+}
+
+/** Converte o arquivo escolhido na foto grande do perfil. */
 export async function compressImage(file: File): Promise<string> {
     const objectUrl = URL.createObjectURL(file);
     try {
         const img = await loadImage(objectUrl);
-
-        let maxSide = 640;
-        let quality = 0.62;
-        let dataUrl = drawToDataUrl(img, maxSide, quality);
-
-        for (let attempt = 0; attempt < 5 && dataUrl.length > MAX_DATA_URL_SIZE; attempt++) {
-            maxSide = Math.round(maxSide * 0.85);
-            quality = Math.max(0.35, quality * 0.8);
-            dataUrl = drawToDataUrl(img, maxSide, quality);
-        }
-
-        if (dataUrl.length > MAX_DATA_URL_SIZE) {
-            throw new Error('A imagem é grande demais. Escolha uma foto menor.');
-        }
-
-        return dataUrl;
+        return compressToDataUrl(img, FULL_PHOTO);
     } finally {
         URL.revokeObjectURL(objectUrl);
     }
 }
 
-/** Verifica se as fotos cabem no orçamento do documento (1 MiB do Firestore). */
+/** Gera a miniatura a partir de uma foto já comprimida (data URL). */
+export async function makeThumb(dataUrl: string): Promise<string> {
+    const img = await loadImage(dataUrl);
+    return compressToDataUrl(img, THUMB_PHOTO);
+}
+
+/** Verifica o limite de fotos e o tamanho total da galeria. */
 export function assertPhotosFit(photos: string[]): void {
     if (photos.length > MAX_PHOTOS) {
         throw new Error(`Escolha no máximo ${MAX_PHOTOS} fotos.`);

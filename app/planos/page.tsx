@@ -44,6 +44,13 @@ export default function PlanosPage() {
     const [perfil, setPerfil] = useState<ProfileWithId | null>(null);
     const [skuAberto, setSkuAberto] = useState<Plan | null>(null);
     const [sucesso, setSucesso] = useState('');
+    // Relógio local para o status (impulsionamento expira em horas)
+    const [agora, setAgora] = useState(() => Date.now());
+
+    useEffect(() => {
+        const timer = setInterval(() => setAgora(Date.now()), 30_000);
+        return () => clearInterval(timer);
+    }, []);
 
     const carregar = useCallback(async () => {
         if (!user) return;
@@ -51,10 +58,16 @@ export default function PlanosPage() {
     }, [user]);
 
     useEffect(() => {
-        carregar();
-    }, [carregar]);
+        if (!user) return;
+        let vivo = true;
+        getProfile(user.uid).then((perfilAtual) => {
+            if (vivo) setPerfil(perfilAtual);
+        });
+        return () => {
+            vivo = false;
+        };
+    }, [user]);
 
-    const agora = Date.now();
     const pontos = perfil ? activePlanPoints(perfil, agora) : 0;
     const planoAtivo = (perfil?.plan_until ?? 0) > agora;
     const boostAtivo = (perfil?.boost_until ?? 0) > agora;

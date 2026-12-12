@@ -9,7 +9,11 @@ export interface ProfileDoc {
     age: number;
     city: string;
     bio: string;
-    images: string[];
+    /** @deprecated fotos grandes agora ficam em profiles/{uid}/photos */
+    images?: string[];
+    /** Miniatura (~40 KB) usada no deck, nas curtidas e no match. */
+    thumb?: string;
+    photo_count?: number;
     gender: string;
     orientation: string;
     hide_age: boolean;
@@ -42,6 +46,12 @@ export interface ProfileDoc {
 
 export type ProfileWithId = ProfileDoc & { id: string };
 
+export interface PhotoDoc {
+    order: number;
+    data: string;
+    updated_at: number;
+}
+
 export type SwipeDirection = 'left' | 'right';
 
 export interface SwipeDoc {
@@ -70,7 +80,8 @@ export const emptyProfile = (data: Partial<ProfileDoc> = {}): ProfileDoc => ({
     age: 18,
     city: '',
     bio: '',
-    images: [],
+    thumb: '',
+    photo_count: 0,
     gender: '',
     orientation: '',
     hide_age: false,

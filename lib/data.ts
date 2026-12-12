@@ -6,22 +6,26 @@ import {
     getDoc,
     getDocs,
     onSnapshot,
+    orderBy,
     query,
     setDoc,
     updateDoc,
     where,
+    writeBatch,
     type QueryConstraint,
     type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { rankScore } from './billing/plans';
-import type { MatchDoc, ProfileDoc, ProfileWithId, SwipeDirection, SwipeDoc } from './types';
+import type { MatchDoc, PhotoDoc, ProfileDoc, ProfileWithId, SwipeDirection, SwipeDoc } from './types';
 
 // ─── Helpers de caminho ──────────────────────────────────────────────────────
 
 const PROFILES = 'profiles';
 const SWIPES = 'swipes';
 const MATCHES = 'matches';
+const PHOTOS = 'photos';
+const MAX_PHOTOS = 6;
 
 /** Id determinístico do swipe: "{quem}_{quem recebeu}". */
 export const swipeId = (swiperId: string, swipedId: string) => `${swiperId}_${swipedId}`;
@@ -49,6 +53,47 @@ export async function saveProfile(uid: string, data: Partial<ProfileDoc>): Promi
         { ...data, updated_at: Date.now() },
         { merge: true }
     );
+}
+
+// ─── Fotos (subcoleção) ──────────────────────────────────────────────────────
+
+/** Fotos grandes do perfil, na ordem escolhida pelo usuário. */
+export async function getProfilePhotos(uid: string): Promise<string[]> {
+    const snap = await getDocs(
+        query(collection(db, PROFILES, uid, PHOTOS), orderBy('order'))
+    );
+    return snap.docs.map((d) => (d.data() as PhotoDoc).data);
+}
+
+/**
+ * Grava a galeria: um documento por foto em `profiles/{uid}/photos/{0..5}`.
+ * Documents que sobraram são apagados para a ordem não ficar furada.
+ */
+export async function saveProfilePhotos(uid: string, photos: string[]): Promise<void> {
+    const batch = writeBatch(db);
+    const col = collection(db, PROFILES, uid, PHOTOS);
+    const now = Date.now();
+
+    photos.forEach((data, index) => {
+        batch.set(doc(col, String(index)), { order: index, data, updated_at: now } as PhotoDoc);
+    });
+
+    for (let index = photos.length; index < MAX_PHOTOS; index++) {
+        batch.delete(doc(col, String(index)));
+    }
+
+    await batch.commit();
+}
+
+/**
+ * Imagem que o deck, as curtidas e o match exibem.
+ * Perfis antigos (antes da subcoleção) têm a foto grande em `images`.
+ */
+export function profileImage(
+    profile: { thumb?: string; images?: string[] },
+    fallback = ''
+): string {
+    return profile.thumb || profile.images?.[0] || fallback;
 }
 
 export interface ListProfilesOptions {
