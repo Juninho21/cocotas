@@ -38,6 +38,19 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Pagamento não configurado.' }, { status: 503 });
         }
 
+        // Credencial de teste em produção gera um BR Code de sandbox (live_mode
+        // false): nenhum banco paga esse código e a compra nunca é confirmada.
+        // Melhor recusar com clareza do que entregar um QR inválido ao cliente.
+        if (process.env.NODE_ENV === 'production' && accessToken.startsWith('TEST-')) {
+            console.error(
+                'MP_ACCESS_TOKEN é de teste em produção: ative as credenciais de produção do app no painel do Mercado Pago.'
+            );
+            return NextResponse.json(
+                { error: 'Pagamento indisponível no momento. Tente novamente mais tarde.' },
+                { status: 503 }
+            );
+        }
+
         const now = Date.now();
         const expiresAt = plan.hours ? now + plan.hours * 3600_000 : now + (plan.days ?? 30) * 86_400_000;
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Copy, Check, Loader, QrCode, CheckCircle2 } from 'lucide-react';
 import { createCheckout, watchPurchase, type CheckoutResult } from '@/lib/billing/client';
@@ -15,12 +16,19 @@ interface PixCheckoutProps {
 /**
  * Modal de pagamento Pix: gera a cobrança no servidor, mostra o QR e
  * acompanha a compra em tempo real (o webhook do Mercado Pago confirma).
+ *
+ * Vai num portal para o <body>: dentro da página, um ancestral com transform
+ * (as animações do framer-motion) prende o `position: fixed` e o conteúdo de
+ * trás vaza por cima do QR.
  */
 export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps) {
     const [checkout, setCheckout] = useState<CheckoutResult | null>(null);
     const [error, setError] = useState('');
     const [copied, setCopied] = useState(false);
     const [paid, setPaid] = useState(false);
+    const [montado, setMontado] = useState(false);
+
+    useEffect(() => setMontado(true), []);
 
     useEffect(() => {
         let alive = true;
@@ -58,24 +66,24 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
         }
     };
 
-    return (
-        <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+    if (!montado) return null;
+
+    return createPortal(
+        <div
             style={{
                 position: 'fixed',
                 inset: 0,
-                background: 'rgba(0,0,0,0.92)',
-                zIndex: 9999,
+                background: 'rgba(0,0,0,0.94)',
+                zIndex: 2147483000,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 padding: '20px',
+                isolation: 'isolate',
             }}
         >
             <motion.div
-                initial={{ scale: 0.92, y: 20 }}
+                initial={false}
                 animate={{ scale: 1, y: 0 }}
                 style={{
                     width: '100%',
@@ -87,6 +95,9 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
                     borderRadius: '24px',
                     padding: '24px',
                     color: '#fff',
+                    position: 'relative',
+                    zIndex: 1,
+                    boxShadow: '0 30px 80px rgba(0,0,0,0.8)',
                 }}
             >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -117,10 +128,19 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
                             <h3 style={{ margin: '12px 0 4px', fontSize: '17px' }}>Pagamento confirmado!</h3>
                             <p style={{ color: '#8e8e93', fontSize: '13px', margin: 0 }}>Seu plano já está ativo.</p>
                         </motion.div>
-                    ) : !checkout ? (
+                    ) : !checkout && !error ? (
                         <motion.div key="carregando" style={{ textAlign: 'center', padding: '30px 0' }}>
                             <Loader size={28} className="spin-anim" style={{ animation: 'spin 0.9s linear infinite' }} />
                             <p style={{ color: '#8e8e93', fontSize: '13px', marginTop: '10px' }}>Gerando o Pix...</p>
+                        </motion.div>
+                    ) : !checkout ? (
+                        <motion.div key="falhou" initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ paddingTop: '14px' }}>
+                            <button
+                                onClick={onClose}
+                                style={{ width: '100%', padding: '13px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.14)', background: 'transparent', color: '#fff', fontWeight: 800, fontSize: '14px', cursor: 'pointer' }}
+                            >
+                                Fechar
+                            </button>
                         </motion.div>
                     ) : (
                         <motion.div key="qr" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -193,6 +213,7 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
             </motion.div>
 
             <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </motion.div>
+        </div>,
+        document.body
     );
 }
