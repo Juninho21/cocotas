@@ -2,12 +2,14 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /**
-   * firebase-admin (e o jwks-rsa que ele usa para validar ID token) precisa ser
-   * carregado pelo Node, não empacotado pelo Turbopack: o jwks-rsa é CommonJS e
-   * faz require() do jose, que é ESM puro. Empacotado, o require estoura
-   * (ERR_REQUIRE_ESM) e toda rota de API quebra em runtime.
+   * firebase-admin traz dependências nativas/CommonJS (gRPC, protobufjs) que não
+   * sobrevivem ao empacotamento: melhor deixar o Node carregar direto.
+   *
+   * O `jose` NÃO entra aqui de propósito: ele é ESM puro e, externalizado, seria
+   * carregado com require() em runtime (ERR_REQUIRE_ESM). Empacotado no build,
+   * funciona — é assim que lib/verify-id-token.ts valida o ID token.
    */
-  serverExternalPackages: ["firebase-admin", "jwks-rsa", "jose"],
+  serverExternalPackages: ["firebase-admin"],
 };
 
 export default nextConfig;

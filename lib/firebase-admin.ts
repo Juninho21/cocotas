@@ -1,5 +1,4 @@
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
 /**
@@ -7,9 +6,12 @@ import { getFirestore } from 'firebase-admin/firestore';
  * A credencial vem de FIREBASE_SERVICE_ACCOUNT_B64 (JSON da conta de serviço
  * em base64), nunca do cliente.
  *
- * A inicialização é preguiçosa de propósito: feita no import, o `next build`
- * morre em "Collecting page data" sempre que a variável não existe no ambiente
- * de build — foi assim que o deploy da Vercel quebrou.
+ * Dois cuidados que já custaram caro em produção:
+ * 1. Inicialização preguiçosa: feita no import, o `next build` morre em
+ *    "Collecting page data" quando a variável não existe no ambiente de build.
+ * 2. Nada de `firebase-admin/auth`: ele carrega o jwks-rsa (CommonJS), que faz
+ *    require() do jose (ESM puro) e derruba a função com ERR_REQUIRE_ESM no
+ *    runtime da Vercel. A validação do ID token está em lib/verify-id-token.ts.
  */
 
 let cachedApp: App | null = null;
@@ -34,4 +36,3 @@ function adminApp(): App {
 }
 
 export const adminDb = () => getFirestore(adminApp());
-export const adminAuth = () => getAuth(adminApp());

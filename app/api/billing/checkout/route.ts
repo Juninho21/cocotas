@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { adminAuth, adminDb } from '@/lib/firebase-admin';
+import { adminDb } from '@/lib/firebase-admin';
+import { verifyIdToken } from '@/lib/verify-id-token';
 import { getPlan } from '@/lib/billing/plans';
 
 export const runtime = 'nodejs';
@@ -20,7 +21,13 @@ export async function POST(request: Request) {
         const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
         if (!token) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
 
-        const { uid, email } = await adminAuth().verifyIdToken(token);
+        let sessao;
+        try {
+            sessao = await verifyIdToken(token);
+        } catch {
+            return NextResponse.json({ error: 'Sessão inválida. Entre novamente.' }, { status: 401 });
+        }
+        const { uid, email } = sessao;
 
         const { sku } = (await request.json()) as { sku?: string };
         const plan = sku ? getPlan(sku) : undefined;
