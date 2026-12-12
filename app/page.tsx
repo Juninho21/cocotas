@@ -216,14 +216,6 @@ function HomeDeck() {
         </div>
       )}
 
-      {/* Botão de Simulação (Temporário) */}
-      <button
-        onClick={() => profiles[0] && setMatchData(profiles[0])}
-        style={{ position: 'fixed', top: '75px', right: '10px', zIndex: 1001, background: 'rgba(255,255,255,0.1)', color: '#fff', border: '1px solid rgba(255,255,255,0.2)', padding: '5px 10px', borderRadius: '5px', fontSize: '10px', cursor: 'pointer' }}
-      >
-        Simular Match
-      </button>
-
       <div className="card-container">
         {loading ? (
           <div className="empty-state">

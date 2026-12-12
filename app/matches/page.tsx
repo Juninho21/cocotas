@@ -154,30 +154,6 @@ export default function MatchesPage() {
         }
     };
 
-    const simulateIncomingLike = () => {
-        if (!user) {
-            alert("Você precisa estar logado para simular!");
-            return;
-        }
-
-        // Simulação só na interface — não grava curtidas falsas no Firestore
-        const newLike: Profile = {
-            id: 'sim-' + Date.now(),
-            name: 'Luana (Simulada)',
-            age: 21,
-            image: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?q=80&w=1000',
-            info_type: 'online',
-            isNew: true
-        };
-        setActiveTab('received');
-        setReceivedLikes(prev => [newLike, ...prev]);
-
-        // Remover flag 'isNew' após 4 segundos para parar a animação de borda
-        setTimeout(() => {
-            setReceivedLikes(prev => prev.map(l => l.id === newLike.id ? { ...l, isNew: false } : l));
-        }, 4000);
-    };
-
     const handleDelete = async (profileId: string, direction: 'received' | 'sent') => {
         // Remove da tela imediatamente
         setReceivedLikes(prev => prev.filter(p => p.id !== profileId));
@@ -209,14 +185,6 @@ export default function MatchesPage() {
     return (
         <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', transition: 'background 0.3s ease', backgroundColor: '#fff', paddingTop: '64px' }}>
             <div style={{ width: '100%', maxWidth: '390px', display: 'flex', flexDirection: 'column', minHeight: '100vh', position: 'relative' }}>
-
-                {/* Simulation Button */}
-                <button
-                    onClick={simulateIncomingLike}
-                    style={{ position: 'fixed', top: '75px', right: '10px', zIndex: 1001, background: 'rgba(23, 134, 255, 0.1)', color: '#1786ff', border: '1px solid rgba(23, 134, 255, 0.2)', padding: '5px 10px', borderRadius: '5px', fontSize: '10px', fontWeight: 'bold', cursor: 'pointer' }}
-                >
-                    Simular Like Recebido
-                </button>
 
                 {/* Header Section */}
                 <div style={{ paddingTop: '32px', paddingLeft: '20px', paddingRight: '20px', position: 'sticky', top: 0, zIndex: 50, backgroundColor: '#fff' }}>
