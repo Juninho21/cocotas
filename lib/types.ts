@@ -36,9 +36,10 @@ export interface ProfileDoc {
     created_at: number;
     updated_at: number;
     // Campos gravados apenas pelo servidor (webhook de pagamento)
-    plan_points?: number;
+    plan_level?: number;
+    plan_name?: string;
     plan_until?: number;
-    boost_points?: number;
+    boost_name?: string;
     boost_until?: number;
     features?: Array<'see_likes'>;
     perks_updated_at?: number;

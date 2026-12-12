@@ -115,7 +115,7 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
                         <motion.div key="pago" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} style={{ textAlign: 'center', padding: '20px 0' }}>
                             <CheckCircle2 size={48} color="#21d07c" />
                             <h3 style={{ margin: '12px 0 4px', fontSize: '17px' }}>Pagamento confirmado!</h3>
-                            <p style={{ color: '#8e8e93', fontSize: '13px', margin: 0 }}>Seus pontos já estão valendo.</p>
+                            <p style={{ color: '#8e8e93', fontSize: '13px', margin: 0 }}>Seu plano já está ativo.</p>
                         </motion.div>
                     ) : !checkout ? (
                         <motion.div key="carregando" style={{ textAlign: 'center', padding: '30px 0' }}>

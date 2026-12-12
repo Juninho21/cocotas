@@ -28,12 +28,13 @@ service cloud.firestore {
 
     // ── Perfis ───────────────────────────────────────────────────────────────
     // Leitura liberada para usuários autenticados (o deck precisa listar todos).
-    // Escrita apenas pelo dono do perfil — EXCETO os campos de plano/pontos,
+    // Escrita apenas pelo dono do perfil — EXCETO os campos de plano,
     // que só o servidor (Admin SDK, via webhook do pagamento) pode gravar.
     function protectedFieldsOk() {
-      return request.resource.data.get('plan_points', 0) == resource.data.get('plan_points', 0)
+      return request.resource.data.get('plan_level', 0) == resource.data.get('plan_level', 0)
+        && request.resource.data.get('plan_name', '') == resource.data.get('plan_name', '')
         && request.resource.data.get('plan_until', 0) == resource.data.get('plan_until', 0)
-        && request.resource.data.get('boost_points', 0) == resource.data.get('boost_points', 0)
+        && request.resource.data.get('boost_name', '') == resource.data.get('boost_name', '')
         && request.resource.data.get('boost_until', 0) == resource.data.get('boost_until', 0)
         && request.resource.data.get('features', []) == resource.data.get('features', [])
         && request.resource.data.get('perks_updated_at', 0) == resource.data.get('perks_updated_at', 0);
@@ -46,7 +47,7 @@ service cloud.firestore {
         && request.resource.data.age is int
         && request.resource.data.age >= 18
         && !request.resource.data.keys().hasAny([
-          'plan_points', 'plan_until', 'boost_points', 'boost_until',
+          'plan_level', 'plan_name', 'plan_until', 'boost_name', 'boost_until',
           'features', 'perks_updated_at', 'perks_updated_server'
         ]);
       allow update: if isSelf(uid)

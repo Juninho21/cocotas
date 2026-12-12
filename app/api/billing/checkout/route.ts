@@ -34,14 +34,15 @@ export async function POST(request: Request) {
         const now = Date.now();
         const expiresAt = plan.hours ? now + plan.hours * 3600_000 : now + (plan.days ?? 30) * 86_400_000;
 
-        // 1. Cria a compra pendente (o valor e os pontos vêm do catálogo, não do cliente)
+        // 1. Cria a compra pendente (o valor e o plano vêm do catálogo, não do cliente)
         const purchaseRef = adminDb.collection('purchases').doc();
         await purchaseRef.set({
             uid,
             sku: plan.sku,
             name: plan.name,
             kind: plan.kind,
-            points: plan.points,
+            level: plan.level ?? 0,
+            hours: plan.hours ?? 0,
             features: plan.features ?? [],
             amount_cents: plan.priceCents,
             status: 'pending',

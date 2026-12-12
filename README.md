@@ -45,7 +45,7 @@ npx firebase-tools deploy --only firestore:rules --project agenda-8409c
 |---|---|---|
 | `profiles` | `{uid}` (id = uid do Auth) | `full_name`, `age`, `city`, `bio`, `thumb`, `photo_count`, `gender`, `orientation`, `preference`, `hide_age`, `hide_city`, `sign`, `education`, `family`, `communication`, `love_language`, `musical_style`, `pets`, `drink`, `smoke`, `exercise`, `social`, `interests`, `intention`, `distance`, `created_at`, `updated_at` |
 | `profiles/{uid}/photos` | `0`..`5` | `order`, `data` (foto grande ~90 KB), `updated_at` |
-| `purchases` | auto | `uid`, `sku`, `amount_cents`, `points`, `features`, `status`, `expires_at`, `mp_payment_id` |
+| `purchases` | auto | `uid`, `sku`, `kind`, `level`, `hours`, `amount_cents`, `features`, `status`, `expires_at`, `mp_payment_id` |
 | `swipes` | `{swiperId}_{swipedId}` | `swiperId`, `swipedId`, `direction` (`right`/`left`), `created_at` |
 | `matches` | uids ordenados `{uidA}_{uidB}` | `users[]`, `created_at`, `last_message`, `last_message_at` |
 | `matches/{id}/messages` | auto | `senderId`, `content`, `created_at` (previsto para o chat) |
@@ -77,11 +77,11 @@ lib/data.ts       consultas/gravações: perfis, swipes, matches
 lib/image.ts      compressão das fotos antes de salvar
 lib/types.ts      tipos dos documentos
 lib/firebase-admin.ts  Admin SDK (só servidor) — credita compras
-lib/billing/plans.ts   catálogo de planos/pontos e cálculo de destaque
+lib/billing/plans.ts   catálogo de planos e cálculo de destaque
 lib/billing/credit.ts  efeito do pagamento (idempotente)
 lib/billing/client.ts  checkout Pix no cliente
 app/api/billing/checkout  cria a cobrança Pix no Mercado Pago
-app/api/billing/webhook   confirma o pagamento e libera os pontos
+app/api/billing/webhook   confirma o pagamento e libera o plano
 components/AuthProvider.tsx  sessão do Firebase Auth no cliente
 components/AuthGate.tsx      proteção de rotas (substitui o middleware)
 components/PixCheckout.tsx   modal com QR Code / copia e cola
@@ -94,21 +94,22 @@ navegador; a autorização real dos dados está em `firestore.rules`.
 ## Monetização
 
 O modelo é o do Fatal Model adaptado para app de relacionamento: **o usuário
-paga por visibilidade, não o visitante**. Quem aparece no deck é ordenado por
-pontos (`lib/billing/plans.ts` → `rankScore`), e os pontos vêm dos planos.
+paga por visibilidade, não o visitante**. A ordem do deck vem do plano
+(`lib/billing/plans.ts` → `rankScore`), sem sistema de pontos.
 
-| Produto | Pontos | Duração | Preço |
+| Produto | Benefício | Duração | Preço |
 |---|---|---|---|
-| Subir Agora 1h / 3h / 5h | 4.000 | 1, 3 ou 5 horas | R$ 4,90 / 11,90 / 17,90 |
-| Diamante | 500 | 30 dias | R$ 9,90 |
-| Top (inclui ver curtidas) | 1.000 | 30 dias | R$ 19,90 |
-| Super Top (inclui ver curtidas) | 2.000 | 30 dias | R$ 39,90 |
-| Pacotes de pontos 500 / 1.500 / 3.000 | +500 / +1.500 / +3.000 | 30 dias | R$ 4,90 / 12,90 / 22,90 |
-| Ver quem me curtiu | — | 30 dias | R$ 12,90 |
+| Diamante | selo + aparece acima de quem não tem plano | 30 dias | R$ 9,90 |
+| Top | selo, acima do Diamante e vê quem te curtiu | 30 dias | R$ 19,90 |
+| Super Top | tudo do Top + prioridade máxima no deck | 30 dias | R$ 39,90 |
+| Subir Agora 1h / 3h / 5h | topo do deck da cidade | 1, 3 ou 5 horas | R$ 4,90 / 11,90 / 17,90 |
+| Ver quem me curtiu | desbloqueia as curtidas recebidas | 30 dias | R$ 12,90 |
 
-Diferenças em relação ao Fatal Model: pontos de plano expiram juntos (a posição
-é recalculada sem cron), impulsionamento usa o maior pacote ativo em vez de
-somar, e "telefone na listagem" não existe — contato só depois do match.
+Quem manda na ordem: impulsionamento ativo na frente de tudo, depois o nível do
+plano (Super Top > Top > Diamante > sem plano). Não existe saldo nem pontuação —
+expirar é só a data (`plan_until` / `boost_until`) passar, e o cálculo acontece
+na leitura, sem cron. "Telefone na listagem" também não existe: contato só
+depois do match.
 
 ### Fluxo do pagamento
 
@@ -119,7 +120,8 @@ somar, e "telefone na listagem" não existe — contato só depois do match.
    pagamento na API do MP** (nunca confia no corpo) e, se estiver `approved`,
    chama `creditPurchase`.
 3. `creditPurchase` marca a compra como paga e recalcula os direitos do perfil
-   com o Admin SDK: `plan_points`, `plan_until`, `boost_points`, `boost_until`,
+   com o Admin SDK: `plan_level`, `plan_name`, `plan_until`, `boost_name`,
+   `boost_until`,
    `features`. É idempotente (mesma compra não credita duas vezes).
 4. As regras do Firestore deixam o cliente escrever o perfil **exceto** esses
    campos — só o servidor mexe neles.

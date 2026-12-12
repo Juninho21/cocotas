@@ -3,36 +3,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence } from 'framer-motion';
-import { ChevronLeft, Zap, Award, Layers, Unlock, Crown, Check } from 'lucide-react';
+import { ChevronLeft, Zap, Award, Unlock, Crown, Check, Flame } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { getProfile } from '@/lib/data';
-import { activePlanPoints, formatBRL, PLANS, type Plan } from '@/lib/billing/plans';
+import { activeLevel, formatBRL, levelName, PLANS, type Plan } from '@/lib/billing/plans';
 import PixCheckout from '@/components/PixCheckout';
 import BottomNav from '@/components/BottomNav';
 import type { ProfileWithId } from '@/lib/types';
 
 const grupos: { titulo: string; descricao: string; icone: React.ElementType; kinds: Plan['kind'][] }[] = [
     {
-        titulo: 'Subir Agora',
-        descricao: 'Impulso por hora: vai para o topo do deck da sua cidade agora.',
-        icone: Zap,
-        kinds: ['boost'],
-    },
-    {
-        titulo: 'Planos de visibilidade',
-        descricao: 'Pontos por 30 dias. Quanto mais pontos, mais alto você aparece no deck.',
+        titulo: 'Assinatura',
+        descricao: 'Aparece acima de quem não tem plano e libera os recursos de cada nível.',
         icone: Award,
         kinds: ['plan'],
     },
     {
-        titulo: 'Pacotes de pontos',
-        descricao: 'Somam ao saldo de qualquer plano ativo.',
-        icone: Layers,
-        kinds: ['points'],
+        titulo: 'Subir Agora',
+        descricao: 'Vai para o topo do deck da sua cidade por algumas horas.',
+        icone: Zap,
+        kinds: ['boost'],
     },
     {
         titulo: 'Desbloquear',
-        descricao: 'Recursos soltos, sem precisar de plano.',
+        descricao: 'Recursos soltos, sem assinatura.',
         icone: Unlock,
         kinds: ['feature'],
     },
@@ -68,9 +62,9 @@ export default function PlanosPage() {
         };
     }, [user]);
 
-    const pontos = perfil ? activePlanPoints(perfil, agora) : 0;
-    const planoAtivo = (perfil?.plan_until ?? 0) > agora;
+    const nivel = perfil ? activeLevel(perfil, agora) : 0;
     const boostAtivo = (perfil?.boost_until ?? 0) > agora;
+    const nomePlano = nivel > 0 ? perfil?.plan_name || levelName(nivel) : 'Sem plano';
 
     return (
         <main
@@ -96,7 +90,7 @@ export default function PlanosPage() {
                     <h1 style={{ fontSize: '24px', fontWeight: 900, margin: 0, letterSpacing: '-0.03em' }}>Planos</h1>
                 </div>
                 <p style={{ color: '#8e8e93', fontSize: '13px', margin: '6px 0 20px' }}>
-                    Seus pontos definem sua posição no deck da sua cidade. Quem tem mais pontos aparece primeiro.
+                    Assinantes aparecem antes no deck da cidade. O Subir Agora coloca você no topo por algumas horas.
                 </p>
 
                 {/* Status */}
@@ -112,27 +106,34 @@ export default function PlanosPage() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                         <Crown size={18} color="#d4af37" />
                         <span style={{ fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                            Seu destaque
+                            Seu plano
                         </span>
                     </div>
-                    <div style={{ display: 'flex', gap: '18px' }}>
-                        <div>
-                            <div style={{ fontSize: '26px', fontWeight: 900, lineHeight: 1 }}>{pontos}</div>
-                            <div style={{ fontSize: '11px', color: '#8e8e93', marginTop: '4px' }}>pontos ativos</div>
-                        </div>
-                        <div style={{ borderLeft: '1px solid rgba(255,255,255,0.12)', paddingLeft: '18px' }}>
-                            <div style={{ fontSize: '13px', fontWeight: 700 }}>
-                                {boostAtivo ? 'Impulsionado agora' : planoAtivo ? 'Plano ativo' : 'Sem plano ativo'}
-                            </div>
-                            <div style={{ fontSize: '11px', color: '#8e8e93', marginTop: '4px' }}>
-                                {boostAtivo
-                                    ? `até ${new Date(perfil!.boost_until!).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-                                    : planoAtivo
-                                        ? `até ${new Date(perfil!.plan_until!).toLocaleDateString('pt-BR')}`
-                                        : 'compre pontos para aparecer mais'}
-                            </div>
-                        </div>
+
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                        <span style={{ fontSize: '22px', fontWeight: 900, lineHeight: 1.1 }}>{nomePlano}</span>
+                        {nivel > 0 && (
+                            <span style={{ fontSize: '12px', color: '#8e8e93' }}>
+                                até {new Date(perfil!.plan_until!).toLocaleDateString('pt-BR')}
+                            </span>
+                        )}
                     </div>
+
+                    {boostAtivo ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '10px' }}>
+                            <Flame size={13} color="#ff5c00" />
+                            <span style={{ fontSize: '12px', color: '#ff9d6b', fontWeight: 700 }}>
+                                {perfil?.boost_name || 'Impulsionado'} até{' '}
+                                {new Date(perfil!.boost_until!).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                        </div>
+                    ) : (
+                        <p style={{ fontSize: '12px', color: '#8e8e93', margin: '8px 0 0' }}>
+                            {nivel > 0
+                                ? 'Assinatura ativa.'
+                                : 'Assine ou use o Subir Agora para aparecer primeiro.'}
+                        </p>
+                    )}
                 </div>
 
                 {sucesso && (
@@ -220,7 +221,6 @@ export default function PlanosPage() {
                         </section>
                     );
                 })}
-
             </div>
 
             <BottomNav />

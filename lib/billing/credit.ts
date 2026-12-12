@@ -4,7 +4,7 @@ import { getPlan, type Feature } from './plans';
 
 /**
  * Efeito do pagamento: marca a compra como paga e recalcula os direitos do
- * perfil (pontos de listagem, impulsionamento e features).
+ * perfil (plano ativo, impulsionamento e features).
  *
  * Idempotente: chamar duas vezes para a mesma compra não credita em dobro.
  */
@@ -45,16 +45,18 @@ export async function creditPurchase(
         .where('status', '==', 'paid')
         .get();
 
-    let planPoints = 0;
+    let planLevel = 0;
+    let planName = '';
     let planUntil = 0;
-    let boostPoints = 0;
+    let boostName = '';
     let boostUntil = 0;
     const features = new Set<Feature>();
 
     ativas.forEach((doc) => {
         const item = doc.data() as {
             kind: string;
-            points?: number;
+            name?: string;
+            level?: number;
             expires_at?: number;
             features?: Feature[];
         };
@@ -63,11 +65,16 @@ export async function creditPurchase(
         (item.features ?? []).forEach((f) => features.add(f));
 
         if (item.kind === 'boost') {
-            boostPoints = Math.max(boostPoints, item.points ?? 0);
-            boostUntil = Math.max(boostUntil, item.expires_at ?? 0);
+            if ((item.expires_at ?? 0) > boostUntil) {
+                boostUntil = item.expires_at ?? 0;
+                boostName = item.name ?? 'Impulsionamento';
+            }
         } else {
-            planPoints += item.points ?? 0;
             planUntil = Math.max(planUntil, item.expires_at ?? 0);
+            if ((item.level ?? 0) >= planLevel) {
+                planLevel = item.level ?? 0;
+                planName = item.name ?? '';
+            }
         }
     });
 
@@ -76,9 +83,10 @@ export async function creditPurchase(
         .doc(purchase.uid)
         .set(
             {
-                plan_points: planPoints,
+                plan_level: planLevel,
+                plan_name: planLevel > 0 ? planName : '',
                 plan_until: planUntil,
-                boost_points: boostPoints,
+                boost_name: boostUntil > 0 ? boostName : '',
                 boost_until: boostUntil,
                 features: Array.from(features),
                 perks_updated_at: now,
@@ -90,7 +98,7 @@ export async function creditPurchase(
     return { credited: true };
 }
 
-/** Marca a compra como estornada/cancelada (não mexe nos pontos por simplicidade). */
+/** Marca a compra como estornada/cancelada (não mexe nos planos por simplicidade). */
 export async function markRefunded(purchaseId: string, paymentId?: string): Promise<void> {
     await adminDb
         .collection('purchases')
