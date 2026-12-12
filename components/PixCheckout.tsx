@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { X, Copy, Check, Loader, QrCode, CheckCircle2 } from 'lucide-react';
 import { createCheckout, watchPurchase, type CheckoutResult } from '@/lib/billing/client';
 import { formatBRL, type Plan } from '@/lib/billing/plans';
@@ -82,9 +81,7 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
                 isolation: 'isolate',
             }}
         >
-            <motion.div
-                initial={false}
-                animate={{ scale: 1, y: 0 }}
+            <div
                 style={{
                     width: '100%',
                     maxWidth: '380px',
@@ -110,40 +107,37 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
                     {formatBRL(plan.priceCents)} · pagamento único via Pix
                 </p>
 
-                <AnimatePresence mode="wait">
+                <div>
                     {error && (
-                        <motion.div
-                            key="erro"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
+                        <div
                             style={{ background: 'rgba(255,68,88,0.12)', border: '1px solid rgba(255,68,88,0.3)', color: '#ff6b7a', padding: '12px', borderRadius: '12px', fontSize: '13px' }}
                         >
                             {error}
-                        </motion.div>
+                        </div>
                     )}
 
                     {paid ? (
-                        <motion.div key="pago" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} style={{ textAlign: 'center', padding: '20px 0' }}>
+                        <div style={{ textAlign: 'center', padding: '20px 0' }}>
                             <CheckCircle2 size={48} color="#21d07c" />
                             <h3 style={{ margin: '12px 0 4px', fontSize: '17px' }}>Pagamento confirmado!</h3>
                             <p style={{ color: '#8e8e93', fontSize: '13px', margin: 0 }}>Seu plano já está ativo.</p>
-                        </motion.div>
+                        </div>
                     ) : !checkout && !error ? (
-                        <motion.div key="carregando" style={{ textAlign: 'center', padding: '30px 0' }}>
+                        <div style={{ textAlign: 'center', padding: '30px 0' }}>
                             <Loader size={28} className="spin-anim" style={{ animation: 'spin 0.9s linear infinite' }} />
                             <p style={{ color: '#8e8e93', fontSize: '13px', marginTop: '10px' }}>Gerando o Pix...</p>
-                        </motion.div>
+                        </div>
                     ) : !checkout ? (
-                        <motion.div key="falhou" initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ paddingTop: '14px' }}>
+                        <div style={{ paddingTop: '14px' }}>
                             <button
                                 onClick={onClose}
                                 style={{ width: '100%', padding: '13px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.14)', background: 'transparent', color: '#fff', fontWeight: 800, fontSize: '14px', cursor: 'pointer' }}
                             >
                                 Fechar
                             </button>
-                        </motion.div>
+                        </div>
                     ) : (
-                        <motion.div key="qr" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                        <div>
                             {checkout.qrCodeBase64 ? (
                                 <img
                                     src={`data:image/png;base64,${checkout.qrCodeBase64}`}
@@ -207,10 +201,10 @@ export default function PixCheckout({ plan, onClose, onPaid }: PixCheckoutProps)
                             <p style={{ fontSize: '12px', color: '#666', textAlign: 'center', marginTop: '14px' }}>
                                 Abra o app do seu banco, escolha Pix e cole o código. A confirmação é automática.
                             </p>
-                        </motion.div>
+                        </div>
                     )}
-                </AnimatePresence>
-            </motion.div>
+                </div>
+            </div>
 
             <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </div>,
