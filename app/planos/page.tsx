@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence } from 'framer-motion';
 import { ChevronLeft, Zap, Award, Unlock, Crown, Check, Flame } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { getProfile } from '@/lib/data';
-import { activeLevel, formatBRL, levelName, PLANS, type Plan } from '@/lib/billing/plans';
+import { activeLevel, formatBRL, getPlan, levelName, PLANS, type Plan } from '@/lib/billing/plans';
 import PixCheckout from '@/components/PixCheckout';
 import BottomNav from '@/components/BottomNav';
 import type { ProfileWithId } from '@/lib/types';
@@ -46,10 +46,16 @@ export default function PlanosPage() {
         return () => clearInterval(timer);
     }, []);
 
-    const carregar = useCallback(async () => {
-        if (!user) return;
-        setPerfil(await getProfile(user.uid));
-    }, [user]);
+    // Depois do pagamento a página volta para cá com ?pago=<sku>: mostra o aviso
+    // e limpa a URL para o banner não reaparecer em recarregamentos.
+    useEffect(() => {
+        const pago = new URLSearchParams(window.location.search).get('pago');
+        if (!pago) return;
+        window.history.replaceState(null, '', '/planos');
+        setSucesso(`${getPlan(pago)?.name ?? 'Plano'} ativado! Bom proveito.`);
+        const timer = setTimeout(() => setSucesso(''), 8000);
+        return () => clearTimeout(timer);
+    }, []);
 
     useEffect(() => {
         if (!user) return;
@@ -230,11 +236,13 @@ export default function PlanosPage() {
                     <PixCheckout
                         plan={skuAberto}
                         onClose={() => setSkuAberto(null)}
-                        onPaid={async () => {
-                            await carregar();
-                            setSucesso(`${skuAberto.name} ativado! Bom proveito.`);
+                        onPaid={() => {
+                            // Fecha o modal e recarrega a página de planos do zero,
+                            // com o aviso de sucesso — some qualquer estado antigo
+                            // (plano vencido, impulsionamento ainda não carregado).
+                            const sku = skuAberto.sku;
                             setSkuAberto(null);
-                            setTimeout(() => setSucesso(''), 6000);
+                            window.location.replace(`/planos?pago=${encodeURIComponent(sku)}`);
                         }}
                     />
                 )}
